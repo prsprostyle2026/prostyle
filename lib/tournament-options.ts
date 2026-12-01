@@ -1,0 +1,70 @@
+// Shared by the tournament forms (browser) and their server actions.
+import { SIZES } from "./size-chart";
+
+export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const AADHAAR_TYPES = [...IMAGE_TYPES, "application/pdf"] as const;
+
+// Photos are shrunk in the browser before upload (see shrinkImage), so these limits are
+// only reached by PDFs or browsers that can't shrink.
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+export const REG_STATUSES = ["pending", "confirmed", "rejected"] as const;
+export type RegStatus = (typeof REG_STATUSES)[number];
+export const isRegStatus = (v: unknown): v is RegStatus => REG_STATUSES.includes(v as RegStatus);
+export const REG_STATUS_LABELS: Record<RegStatus, string> = {
+  pending: "Awaiting check",
+  confirmed: "Confirmed",
+  rejected: "Rejected",
+};
+
+export const LIMITS = {
+  name: 120,
+  description: 4000,
+  venue: 200,
+  upiId: 100,
+  playerName: 100,
+  email: 200,
+  paymentRef: 40,
+  note: 300,
+};
+
+export const fileSizeLabel = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+// ---- Cricket profile for the player auction ----
+export const PLAYER_ROLES = ["Batsman", "Bowler", "All-rounder", "Wicket-keeper batsman"] as const;
+// Plural, for filters: "Batsmen (4)".
+export const PLAYER_ROLE_PLURALS: Record<string, string> = {
+  Batsman: "Batsmen",
+  Bowler: "Bowlers",
+  "All-rounder": "All-rounders",
+  "Wicket-keeper batsman": "Wicket-keepers",
+};
+export const BATTING_STYLES = ["Right-hand bat", "Left-hand bat"] as const;
+export const BOWLING_STYLES = [
+  "Does not bowl",
+  "Right-arm fast",
+  "Right-arm medium",
+  "Right-arm off-spin",
+  "Right-arm leg-spin",
+  "Left-arm fast",
+  "Left-arm medium",
+  "Left-arm orthodox spin",
+  "Left-arm wrist spin",
+] as const;
+// From the size chart: adult sizes first, then kids from 12Y down to 6Y.
+export const JERSEY_SIZES: string[] = [
+  ...SIZES.filter((s) => !s.kids).map((s) => s.size),
+  ...SIZES.filter((s) => s.kids && s.chest >= 28).map((s) => s.size).reverse(),
+];
+
+export const PROFILE_LIMITS = { city: 80, jerseyName: 14, previousTeam: 120, achievements: 600 };
+export const MIN_AGE = 8;
+export const MAX_AGE = 80;
+
+// Age in whole years on a given date (both yyyy-mm-dd).
+export function ageOn(dob: string, on: string) {
+  const [y1, m1, d1] = dob.split("-").map(Number);
+  const [y2, m2, d2] = on.split("-").map(Number);
+  return y2 - y1 - (m2 < m1 || (m2 === m1 && d2 < d1) ? 1 : 0);
+}

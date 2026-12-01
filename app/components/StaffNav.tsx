@@ -10,12 +10,14 @@ const LINKS = [
   { href: "/bills", label: "Bills" },
   { href: "/customers", label: "Customers" },
   { href: "/enquiries", label: "Enquiries" },
+  { href: "/manage/tournaments", label: "Tournaments" },
   { href: "/reports/gst", label: "GST report" },
   { href: "/reports/received", label: "Received by" },
   { href: "/reports/signups", label: "Sign-ups" },
   { href: "/staff", label: "Staff" },
   { href: "/account/password", label: "Change password" },
 ];
+const ACCOUNT_HREF = "/account/password";
 
 // Staff top bar. Wide screens: links in a row. Phones: a ☰ button opens the menu.
 export default function StaffNav({ user, logout }: { user: string; logout: () => Promise<void> }) {
@@ -33,7 +35,7 @@ export default function StaffNav({ user, logout }: { user: string; logout: () =>
 
         <nav aria-label="Staff" className="ml-2 hidden xl:block">
           <ul className="flex gap-1">
-            {LINKS.map((link) => (
+            {LINKS.filter((l) => l.href !== ACCOUNT_HREF).map((link) => (
               <li key={link.href}>
                 <NavLink href={link.href} active={isActive(pathname, link.href)}>
                   {link.label}
@@ -44,10 +46,16 @@ export default function StaffNav({ user, logout }: { user: string; logout: () =>
         </nav>
 
         <div className="ml-auto hidden items-center gap-3 text-sm xl:flex">
-          <span className="whitespace-nowrap text-neutral-500" title={`Signed in as ${user}`}>
+          {/* Wide screens: the username opens Change password (no room for its own link). */}
+          <Link
+            href={ACCOUNT_HREF}
+            title={`Signed in as ${user}. Change password`}
+            aria-current={isActive(pathname, ACCOUNT_HREF) ? "page" : undefined}
+            className={`whitespace-nowrap rounded-md px-2 py-1 text-neutral-500 hover:bg-neutral-100 ${isActive(pathname, ACCOUNT_HREF) ? "bg-gold-soft" : ""}`}
+          >
             <span className="hidden 2xl:inline">Signed in as </span>
             <span className="font-semibold text-neutral-900">{user}</span>
-          </span>
+          </Link>
           <form action={logout}>
             <button type="submit" className="whitespace-nowrap rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-semibold hover:bg-neutral-100">
               Sign out

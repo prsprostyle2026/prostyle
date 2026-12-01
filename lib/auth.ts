@@ -73,6 +73,11 @@ async function currentUser() {
   return username ? getActiveUser(username) : null;
 }
 
+// The signed-in staff username, or null. For pages and files that anyone may open but staff see more of.
+export async function getSignedInUser(): Promise<string | null> {
+  return (await currentUser())?.username ?? null;
+}
+
 // Reads the session cookie; sends the visitor to /login unless signed in as a current user.
 // Removing or deactivating a user in the database signs them out on their next request.
 export async function requireUser(): Promise<string> {

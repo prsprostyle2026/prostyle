@@ -10,6 +10,7 @@ const NAV_LINKS = [
   { label: "Women", href: "#" },
   { label: "Kids", href: "#" },
   { label: "Designs", href: "/designs" },
+  { label: "Tournaments", href: "/tournaments" },
   { label: "About", href: "#" },
 ];
 

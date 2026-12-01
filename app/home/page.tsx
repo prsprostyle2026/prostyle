@@ -141,6 +141,27 @@ export default function HomePage() {
         </Link>
       </section>
 
+      {/* Tournaments */}
+      <section aria-labelledby="tournaments-heading" className="bg-neutral-950 text-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 py-12 sm:px-6">
+          <div className="max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-[0.3em] text-gold-light">Play with us</p>
+            <h2 id="tournaments-heading" className="mt-2 text-3xl font-black uppercase italic tracking-tight sm:text-4xl">
+              Our cricket tournaments
+            </h2>
+            <p className="mt-2 text-neutral-300">
+              We organise cricket tournaments for players and teams. See what&apos;s coming up and register online.
+            </p>
+          </div>
+          <Link
+            href="/tournaments"
+            className="-skew-x-12 rounded-md bg-gold px-6 py-3 text-sm font-bold uppercase tracking-wider text-black transition-colors hover:bg-gold-light"
+          >
+            <span className="inline-block skew-x-12">Our tournaments</span>
+          </Link>
+        </div>
+      </section>
+
       {/* Fabrics */}
       <section id="fabrics" aria-labelledby="fabrics-heading" className="scroll-mt-28 bg-foreground/3">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">

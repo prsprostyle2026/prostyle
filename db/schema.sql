@@ -247,3 +247,71 @@ LEFT JOIN (SELECT customer_id, sum(amount) AS payments
            FROM customer_payments
            WHERE voided_at IS NULL
            GROUP BY customer_id) p ON p.customer_id = c.id;
+
+-- ---------------------------------------------------------------------------
+-- Cricket tournaments we organise (public page /tournaments; staff manage them
+-- at /manage/tournaments) and player registrations for them.
+-- ---------------------------------------------------------------------------
+
+-- Uploaded files, kept in the database so they work wherever the app is hosted.
+-- Banners and UPI QR codes are public; Aadhaar cards and player photos are staff-only.
+CREATE TABLE IF NOT EXISTS uploads (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind         text NOT NULL CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo')),
+  content_type text NOT NULL,
+  file_name    text NOT NULL DEFAULT '',
+  size         int  NOT NULL,
+  data         bytea NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS tournaments (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name           text NOT NULL,
+  description    text NOT NULL DEFAULT '',
+  venue          text NOT NULL DEFAULT '',
+  starts_on      date NOT NULL,
+  ends_on        date,
+  register_by    date,                          -- last day to register (inclusive)
+  entry_fee      numeric(12,2) NOT NULL DEFAULT 0 CHECK (entry_fee >= 0),
+  upi_id         text NOT NULL DEFAULT '',
+  banner_id      uuid REFERENCES uploads(id),
+  upi_qr_id      uuid REFERENCES uploads(id),
+  registration_open boolean NOT NULL DEFAULT true,
+  published      boolean NOT NULL DEFAULT true, -- hidden from the public page when false
+  created_by     text NOT NULL,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_by     text,
+  updated_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tournaments_starts_on_idx ON tournaments (starts_on DESC);
+
+CREATE TABLE IF NOT EXISTS tournament_registrations (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tournament_id  uuid NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  player_name    text NOT NULL,
+  phone          text NOT NULL,
+  email          text NOT NULL,
+  aadhaar_id     uuid NOT NULL REFERENCES uploads(id),
+  photo_id       uuid NOT NULL REFERENCES uploads(id),
+  payment_ref    text NOT NULL DEFAULT '',       -- UPI transaction / UTR number the player paid with
+  status         text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected')),
+  status_note    text NOT NULL DEFAULT '',
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_by     text,
+  updated_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tournament_registrations_tournament_idx ON tournament_registrations (tournament_id, created_at DESC);
+-- One registration per mobile number per tournament.
+CREATE UNIQUE INDEX IF NOT EXISTS tournament_registrations_phone_idx ON tournament_registrations (tournament_id, phone);
+-- Cricket profile collected at registration, used for the player auction.
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS player_role    text NOT NULL DEFAULT '';
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS batting_style  text NOT NULL DEFAULT '';
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS bowling_style  text NOT NULL DEFAULT '';
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS date_of_birth  date;
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS city           text NOT NULL DEFAULT '';
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS jersey_size    text NOT NULL DEFAULT '';
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS jersey_name    text NOT NULL DEFAULT '';
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS jersey_number  text NOT NULL DEFAULT '';
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS previous_team  text NOT NULL DEFAULT '';
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS achievements   text NOT NULL DEFAULT '';
