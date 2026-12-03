@@ -4,8 +4,7 @@ import { isValidPhone, phoneKey } from "@/app/bill/phone";
 import { withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
 import {
-  AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, IMAGE_TYPES, JERSEY_SIZES, LIMITS, MAX_AGE, MIN_AGE, PAYMENT_PROOF_TYPES, PLAYER_ROLES, PROFILE_LIMITS,
-  ageOn,
+  AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, IMAGE_TYPES, JERSEY_SIZES, LIMITS, PAYMENT_PROOF_TYPES, PLAYER_ROLES, PROFILE_LIMITS,
 } from "@/lib/tournament-options";
 import { readUpload, saveUpload } from "@/lib/uploads";
 
@@ -29,7 +28,6 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
     playerRole: get("playerRole", 40),
     battingStyle: get("battingStyle", 40),
     bowlingStyle: get("bowlingStyle", 40),
-    dateOfBirth: get("dateOfBirth", 10),
     city: get("city", PROFILE_LIMITS.city),
     jerseySize: get("jerseySize", 10),
     jerseyName: get("jerseyName", PROFILE_LIMITS.jerseyName).toUpperCase(),
@@ -45,8 +43,7 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
   if (!isUuid(tournamentId)) return fail("This tournament no longer exists.");
   if (values.playerName.length < 2) return fail("Please enter the player's name.");
   if (!isValidPhone(values.phone)) return fail("Please enter a valid 10-digit mobile number.");
-  if (!EMAIL_RE.test(values.email)) return fail("Please enter a valid email address.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(values.dateOfBirth)) return fail("Please enter the player's date of birth.");
+  if (values.email && !EMAIL_RE.test(values.email)) return fail("Please enter a valid email address, or leave it blank.");
   if (!values.city) return fail("Please enter the player's city or area.");
   if (!(PLAYER_ROLES as readonly string[]).includes(values.playerRole)) return fail("Please choose the player type (batsman, bowler, all-rounder or wicket-keeper).");
   if (!(BATTING_STYLES as readonly string[]).includes(values.battingStyle)) return fail("Please choose the batting style.");
@@ -80,11 +77,9 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
       const t = rows[0];
       if (!t) return fail("This tournament no longer exists.");
       if (!t.can_register) return fail("Registrations for this tournament are closed.");
-      const age = ageOn(values.dateOfBirth, t.starts_on);
-      if (!(age >= MIN_AGE && age <= MAX_AGE)) return fail("Please check the date of birth.");
       const paid = Number(t.entry_fee) > 0;
-      if (paid && !PAYMENT_REF_RE.test(values.paymentRef)) {
-        return fail("Enter the UPI transaction ID (UTR) from your payment: 6 or more letters and numbers.");
+      if (paid && values.paymentRef && !PAYMENT_REF_RE.test(values.paymentRef)) {
+        return fail("The UPI transaction ID (UTR) should be 6 or more letters and numbers, or leave it blank.");
       }
       if (paid && paymentProof.kind !== "file") return fail("Please upload the screenshot of your UPI payment.");
       if (t.jersey_enabled && !jerseyGiven) return fail("Please choose a jersey size.");
@@ -103,11 +98,11 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
       const proofId = paid && paymentProof.kind === "file" ? await saveUpload(db, "payment_proof", paymentProof) : null;
       await db.query(
         `INSERT INTO tournament_registrations (tournament_id, player_name, phone, email, aadhaar_id, photo_id, payment_ref, payment_proof_id,
-           player_role, batting_style, bowling_style, date_of_birth, city, jersey_size, jersey_name, jersey_number, previous_team, achievements)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+           player_role, batting_style, bowling_style, city, jersey_size, jersey_name, jersey_number, previous_team, achievements)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
         [
           tournamentId, values.playerName, phone, values.email, aadhaarId, photoId, paid ? values.paymentRef : "", proofId,
-          values.playerRole, values.battingStyle, values.bowlingStyle, values.dateOfBirth, values.city,
+          values.playerRole, values.battingStyle, values.bowlingStyle, values.city,
           values.jerseySize, values.jerseyName, values.jerseyNumber, values.previousTeam, values.achievements,
         ],
       );

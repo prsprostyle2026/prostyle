@@ -104,7 +104,7 @@ export default function RegisterForm({
                   Pay with a UPI app
                 </a>
               )}
-              <p className="text-neutral-600">Take a screenshot of the payment and note the UPI transaction ID (UTR); you&apos;ll need both below.</p>
+              <p className="text-neutral-600">Take a screenshot of the payment; you&apos;ll upload it below. Note the UPI transaction ID (UTR) too if you can.</p>
             </div>
           </div>
         </div>
@@ -119,14 +119,13 @@ export default function RegisterForm({
           <Field label="Mobile number" required>
             <input name="phone" type="tel" required inputMode="tel" maxLength={20} autoComplete="tel" placeholder="10-digit mobile" defaultValue={v?.phone} className={inputCls} />
           </Field>
-          <Field label="Email" required>
-            <input name="email" type="email" required maxLength={LIMITS.email} autoComplete="email" defaultValue={v?.email} className={inputCls} />
+          <Field label="Email">
+            <input name="email" type="email" maxLength={LIMITS.email} autoComplete="email" defaultValue={v?.email} className={inputCls} />
           </Field>
           {entryFee > 0 && (
-            <Field label="UPI transaction ID (UTR)" required>
+            <Field label="UPI transaction ID (UTR)">
               <input
                 name="paymentRef"
-                required
                 minLength={6}
                 maxLength={LIMITS.paymentRef}
                 autoComplete="off"
@@ -178,9 +177,6 @@ export default function RegisterForm({
               <option value="" disabled>Choose…</option>
               {BOWLING_STYLES.map((s) => <option key={s}>{s}</option>)}
             </select>
-          </Field>
-          <Field label="Date of birth" required>
-            <input name="dateOfBirth" type="date" required defaultValue={v?.dateOfBirth} className={inputCls} />
           </Field>
           <Field label="City / area" required>
             <input name="city" required maxLength={PROFILE_LIMITS.city} placeholder="e.g. Banashankari, Bengaluru" defaultValue={v?.city} className={inputCls} />
