@@ -3,6 +3,7 @@ import { SIZES } from "./size-chart";
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const AADHAAR_TYPES = [...IMAGE_TYPES, "application/pdf"] as const;
+export const PAYMENT_PROOF_TYPES = AADHAAR_TYPES;
 
 // Photos are shrunk in the browser before upload (see shrinkImage), so these limits are
 // only reached by PDFs or browsers that can't shrink.

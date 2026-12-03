@@ -254,7 +254,7 @@ LEFT JOIN (SELECT customer_id, sum(amount) AS payments
 -- ---------------------------------------------------------------------------
 
 -- Uploaded files, kept in the database so they work wherever the app is hosted.
--- Banners and UPI QR codes are public; Aadhaar cards and player photos are staff-only.
+-- Banners and UPI QR codes are public; Aadhaar cards, player photos and payment screenshots are staff-only.
 CREATE TABLE IF NOT EXISTS uploads (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   kind         text NOT NULL CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo')),
@@ -315,3 +315,20 @@ ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS jersey_name    tex
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS jersey_number  text NOT NULL DEFAULT '';
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS previous_team  text NOT NULL DEFAULT '';
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS achievements   text NOT NULL DEFAULT '';
+-- Payment screenshot uploaded by the player (staff-only), and a per-tournament switch for the jersey questions.
+ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
+ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof'));
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS payment_proof_id uuid REFERENCES uploads(id);
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS jersey_enabled boolean NOT NULL DEFAULT true;
+
+-- Tournament users: logins staff create for a tournament's organisers. They can only see the
+-- registrations and documents of the tournaments they're given, and none of the staff pages.
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'staff' CHECK (role IN ('staff', 'tournament'));
+CREATE TABLE IF NOT EXISTS tournament_user_access (
+  user_id        uuid NOT NULL REFERENCES staff_users(id) ON DELETE CASCADE,
+  tournament_id  uuid NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  granted_by     text NOT NULL,
+  granted_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, tournament_id)
+);
+CREATE INDEX IF NOT EXISTS tournament_user_access_tournament_idx ON tournament_user_access (tournament_id);

@@ -65,12 +65,12 @@ async function run() {
   switch (command) {
     case "list": {
       const { rows } = await db.query(
-        "SELECT username, active, is_root, created_at FROM staff_users ORDER BY username",
+        "SELECT username, active, is_root, role, created_at FROM staff_users ORDER BY role, username",
       );
       if (!rows.length) return console.log("No staff users yet. Add one with: npm run staff -- add <username>");
       for (const u of rows) {
         console.log(
-          `${u.username.padEnd(20)} ${u.active ? "active  " : "disabled"}  ${u.is_root ? "root " : "staff"}  added ${u.created_at.toISOString().slice(0, 10)}`,
+          `${u.username.padEnd(20)} ${u.active ? "active  " : "disabled"}  ${u.role === "tournament" ? "tournament" : u.is_root ? "root " : "staff"}  added ${u.created_at.toISOString().slice(0, 10)}`,
         );
       }
       return;

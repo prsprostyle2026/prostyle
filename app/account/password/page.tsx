@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { requireUser } from "@/lib/auth";
+import { requireAnyUser } from "@/lib/auth";
 import StaffBar from "../../components/StaffBar";
 import ChangePasswordForm from "./ChangePasswordForm";
 
@@ -18,10 +18,10 @@ export default function ChangePasswordPage() {
 }
 
 async function ChangePasswordContent() {
-  const me = await requireUser();
+  const { username: me, role } = await requireAnyUser();
   return (
     <>
-      <StaffBar user={me} />
+      <StaffBar user={me} variant={role} />
       <main className="flex flex-1 items-start justify-center px-4 py-12">
         <div className="w-full max-w-sm rounded-2xl border border-foreground/10 bg-background p-8 shadow-xl">
           <h1 className="text-2xl font-black uppercase italic tracking-tight">Change password</h1>

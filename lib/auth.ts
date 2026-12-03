@@ -58,13 +58,21 @@ export async function checkCredentials(username: string, password: string): Prom
   return user && match ? user.username : null;
 }
 
-// The active staff user with this name, or null. Cached for the duration of one request.
-const getActiveUser = cache(async (username: string) => {
-  const { rows } = await query<{ is_root: boolean }>(
-    "SELECT is_root FROM staff_users WHERE username = $1 AND active",
+// "staff" users run the shop. "tournament" users are logins staff create for a tournament's
+// organisers: they only see /my-tournaments, for the tournaments they've been given.
+export type UserRole = "staff" | "tournament";
+export type SessionUser = { id: string; username: string; isRoot: boolean; role: UserRole };
+
+// Where each kind of user lands after signing in.
+export const HOME_FOR: Record<UserRole, string> = { staff: "/bill", tournament: "/my-tournaments" };
+
+// The active user with this name, or null. Cached for the duration of one request.
+const getActiveUser = cache(async (username: string): Promise<SessionUser | null> => {
+  const { rows } = await query<{ id: string; is_root: boolean; role: UserRole }>(
+    "SELECT id, is_root, role FROM staff_users WHERE username = $1 AND active",
     [username],
   );
-  return rows[0] ? { username, isRoot: rows[0].is_root } : null;
+  return rows[0] ? { id: rows[0].id, username, isRoot: rows[0].is_root, role: rows[0].role } : null;
 });
 
 async function currentUser() {
@@ -73,22 +81,43 @@ async function currentUser() {
   return username ? getActiveUser(username) : null;
 }
 
-// The signed-in staff username, or null. For pages and files that anyone may open but staff see more of.
-export async function getSignedInUser(): Promise<string | null> {
-  return (await currentUser())?.username ?? null;
+// Whoever is signed in (staff or tournament user), or null. Callers must check the role.
+export async function getSessionUser(): Promise<SessionUser | null> {
+  return currentUser();
 }
 
-// Reads the session cookie; sends the visitor to /login unless signed in as a current user.
+// The landing page for a username that just signed in.
+export async function homeFor(username: string): Promise<string> {
+  const user = await getActiveUser(username);
+  return HOME_FOR[user?.role ?? "staff"];
+}
+
+// Reads the session cookie; sends the visitor to /login unless signed in as current staff.
+// Tournament users are sent to their own pages, so every staff page and action stays staff-only.
 // Removing or deactivating a user in the database signs them out on their next request.
 export async function requireUser(): Promise<string> {
-  const user = await currentUser();
-  if (!user) redirect("/login");
-  return user.username;
+  return (await requireUserWithRole()).username;
 }
 
 // Same as requireUser, plus whether they are a root user (can manage other staff).
 export async function requireUserWithRole(): Promise<{ username: string; isRoot: boolean }> {
   const user = await currentUser();
   if (!user) redirect("/login");
+  if (user.role !== "staff") redirect(HOME_FOR[user.role]);
+  return user;
+}
+
+// Any signed-in user, staff or tournament (e.g. for Change password).
+export async function requireAnyUser(): Promise<SessionUser> {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  return user;
+}
+
+// A signed-in tournament user; staff are sent to the staff tournaments pages.
+export async function requireTournamentUser(): Promise<SessionUser> {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "tournament") redirect("/manage/tournaments");
   return user;
 }

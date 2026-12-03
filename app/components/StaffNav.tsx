@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import Logo from "./Logo";
 
-const LINKS = [
+const STAFF_LINKS = [
   { href: "/bill", label: "Create bill" },
   { href: "/bills", label: "Bills" },
   { href: "/customers", label: "Customers" },
@@ -18,17 +18,33 @@ const LINKS = [
   { href: "/account/password", label: "Change password" },
 ];
 const ACCOUNT_HREF = "/account/password";
+// Tournament users (organisers) only get their own tournaments and their password.
+const TOURNAMENT_LINKS = [
+  { href: "/my-tournaments", label: "My tournaments" },
+  { href: ACCOUNT_HREF, label: "Change password" },
+];
 
 // Staff top bar. Wide screens: links in a row. Phones: a ☰ button opens the menu.
-export default function StaffNav({ user, logout }: { user: string; logout: () => Promise<void> }) {
+export default function StaffNav({
+  user,
+  logout,
+  variant = "staff",
+}: {
+  user: string;
+  logout: () => Promise<void>;
+  variant?: "staff" | "tournament";
+}) {
   const pathname = usePathname();
+  const LINKS = variant === "tournament" ? TOURNAMENT_LINKS : STAFF_LINKS;
   const [open, setOpen] = useState(false);
   const current = LINKS.find((l) => isActive(pathname, l.href));
 
   return (
     <header className="sticky top-0 z-50 border-b-2 border-gold bg-white text-neutral-900 shadow-sm print:hidden">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-3 px-4 sm:px-6">
-        <Logo href="/bills" label="Prostyle staff home" className="h-8 w-auto sm:h-10" />
+        <Logo
+          href={variant === "tournament" ? "/my-tournaments" : "/bills"}
+          label={variant === "tournament" ? "My tournaments" : "Prostyle staff home"} className="h-8 w-auto sm:h-10" />
 
         {/* Phones: show where you are next to the logo */}
         <span className="min-w-0 truncate border-l border-neutral-200 pl-3 text-sm font-semibold text-neutral-600 xl:hidden">{current?.label}</span>

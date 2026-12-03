@@ -3,16 +3,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
-import { telHref } from "@/lib/contact";
 import { rupees } from "@/lib/format";
-import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, REG_STATUS_LABELS } from "@/lib/tournament-options";
+import { PLAYER_ROLE_PLURALS, PLAYER_ROLES } from "@/lib/tournament-options";
+import { getTournamentLogins } from "@/lib/tournament-users";
 import { dateRange, getRegistrations, getTournament, type Registration } from "@/lib/tournaments";
+import RegistrationCard from "../../../components/RegistrationCard";
 import StaffBar from "../../../components/StaffBar";
 import StatTiles from "../../../components/StatTiles";
 import StatusBadge from "../../../tournaments/StatusBadge";
 import TournamentForm from "../TournamentForm";
-import DeleteTournamentButton from "./DeleteTournamentButton";
 import RegistrationStatusForm from "./RegistrationStatusForm";
+import TournamentActions from "./TournamentActions";
+import TournamentLogins from "./TournamentLogins";
 
 export const metadata: Metadata = {
   title: "Tournament: Prostyle Sports Wear",
@@ -33,7 +35,7 @@ async function Content({ params, searchParams }: {
 }) {
   const user = await requireUser();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const [t, regs] = await Promise.all([getTournament(id, { includeHidden: true }), getRegistrations(id)]);
+  const [t, regs, logins] = await Promise.all([getTournament(id, { includeHidden: true }), getRegistrations(id), getTournamentLogins(id)]);
   if (!t) notFound();
   const count = (s: Registration["status"]) => regs.filter((r) => r.status === s).length;
   const confirmed = count("confirmed");
@@ -59,7 +61,7 @@ async function Content({ params, searchParams }: {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge t={t} />
-            {!t.published && <span className="rounded-full bg-foreground/10 px-3 py-1 text-xs font-bold uppercase tracking-wider">Hidden</span>}
+            {!t.published && <span className="rounded-full bg-danger/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-danger">Disabled</span>}
             <Link href={`/tournaments/${t.id}`} className="rounded-lg border border-foreground/15 px-3 py-1.5 text-sm font-semibold hover:bg-foreground/5">
               View public page
             </Link>
@@ -68,7 +70,21 @@ async function Content({ params, searchParams }: {
 
         {sp.saved === "1" && (
           <p role="status" className="mt-4 rounded-xl border border-green-600/30 bg-green-600/10 p-3 text-sm font-semibold">
-            Tournament saved.{t.published ? " It's on the public Our tournaments page." : " It's hidden from the public page."}
+            Tournament saved.{t.published ? " It's on the public Our tournaments page." : " It's disabled, so it isn't on the public page."}
+          </p>
+        )}
+
+        <TournamentActions id={t.id} name={t.name} published={t.published} registrationOpen={t.registrationOpen} registrations={regs.length} />
+
+        {!t.published && (
+          <p className="mt-4 rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm">
+            <strong>This tournament is disabled.</strong> It&apos;s hidden from the public Our tournaments page and players can&apos;t register.
+            Registrations already received are kept below. Use Enable tournament to show it again.
+          </p>
+        )}
+        {t.published && !t.registrationOpen && !t.finished && (
+          <p className="mt-4 rounded-xl border border-foreground/15 bg-foreground/3 p-3 text-sm">
+            Registrations are closed. The tournament still shows on the public page, but players can&apos;t register.
           </p>
         )}
 
@@ -81,13 +97,14 @@ async function Content({ params, searchParams }: {
           ]}
         />
 
-        <details className="mt-6 rounded-xl border border-foreground/10">
+        <details id="edit" open={sp.edit === "1"} className="mt-6 scroll-mt-4 rounded-xl border border-foreground/10">
           <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold">Edit tournament details, images and payment</summary>
           <div className="border-t border-foreground/10 p-4 sm:p-5">
-            <TournamentForm key={`${t.name}|${t.bannerUrl}|${t.upiQrUrl}`} t={t} />
-            {regs.length === 0 && <DeleteTournamentButton id={t.id} />}
+            <TournamentForm key={`${t.name}|${t.bannerUrl}|${t.upiQrUrl}|${t.jerseyEnabled}`} t={t} />
           </div>
         </details>
+
+        <TournamentLogins tournamentId={t.id} logins={logins} />
 
         <div className="mt-8 flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-bold">Registrations ({regs.length})</h2>
@@ -133,72 +150,13 @@ async function Content({ params, searchParams }: {
         ) : (
           <ul className="mt-3 space-y-3">
             {shown.map((r) => (
-              <RegistrationCard key={r.id} r={r} n={regs.indexOf(r) + 1} />
+              <RegistrationCard key={r.id} r={r} n={regs.indexOf(r) + 1}>
+                <RegistrationStatusForm id={r.id} status={r.status} note={r.statusNote} />
+              </RegistrationCard>
             ))}
           </ul>
         )}
       </main>
     </>
-  );
-}
-
-function RegistrationCard({ r, n }: { r: Registration; n: number }) {
-  const badge = { pending: "bg-accent text-accent-foreground", confirmed: "bg-green-600 text-white", rejected: "bg-foreground/10 text-foreground/70" }[r.status];
-  return (
-    <li className="rounded-xl border border-foreground/10 p-4">
-      <div className="flex flex-wrap items-start gap-4">
-        <a href={r.photoUrl} target="_blank" rel="noopener noreferrer" className="shrink-0" title="Open photo">
-          {/* eslint-disable-next-line @next/next/no-img-element -- staff-only uploaded photo */}
-          <img src={r.photoUrl} alt={`Photo of ${r.playerName}`} loading="lazy" className="h-20 w-20 rounded-lg object-cover ring-1 ring-foreground/10" />
-        </a>
-        <div className="min-w-0 flex-1 space-y-1 text-sm">
-          <p className="text-base font-bold">
-            <span className="text-foreground/40">{n}.</span> {r.playerName}
-            <span className={`ml-2 inline-block rounded-full px-2.5 py-0.5 align-middle text-xs font-bold ${badge}`}>{REG_STATUS_LABELS[r.status]}</span>
-          </p>
-          <p className="flex flex-wrap gap-x-3 gap-y-1">
-            <a href={telHref(r.phone)} className="font-semibold text-accent-ink hover:underline">{r.phone}</a>
-            <a href={`https://wa.me/91${r.phone}`} target="_blank" rel="noopener noreferrer" className="text-accent-ink hover:underline">WhatsApp</a>
-            <a href={`mailto:${r.email}`} className="break-all text-accent-ink hover:underline">{r.email}</a>
-          </p>
-          {r.playerRole && (
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="rounded bg-gold-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-gold-dark">{r.playerRole}</span>
-              <span>{r.battingStyle}</span>
-              <span className="text-foreground/40">·</span>
-              <span>{r.bowlingStyle}</span>
-              {r.age !== null && <><span className="text-foreground/40">·</span><span>Age {r.age}</span></>}
-              {r.city && <><span className="text-foreground/40">·</span><span>{r.city}</span></>}
-            </p>
-          )}
-          {(r.previousTeam || r.jerseySize) && (
-            <p className="text-foreground/80">
-              {r.previousTeam && <><span className="text-foreground/60">Team:</span> {r.previousTeam}</>}
-              {r.previousTeam && r.jerseySize && <span className="text-foreground/40"> · </span>}
-              {r.jerseySize && (
-                <>
-                  <span className="text-foreground/60">Jersey:</span> {r.jerseySize}
-                  {(r.jerseyName || r.jerseyNumber) && ` (${[r.jerseyName, r.jerseyNumber].filter(Boolean).join(" #")})`}
-                </>
-              )}
-            </p>
-          )}
-          {r.achievements && <p className="whitespace-pre-line rounded-md bg-foreground/3 px-2 py-1 text-foreground/80">{r.achievements}</p>}
-          <p>
-            <span className="text-foreground/60">UTR:</span> <span className="select-all font-mono font-semibold">{r.paymentRef || "—"}</span>
-            <span className="text-foreground/40"> · </span>
-            <a href={r.aadhaarUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink hover:underline">
-              View Aadhaar{r.aadhaarIsPdf ? " (PDF)" : ""}
-            </a>
-          </p>
-          <p className="text-xs text-foreground/60">
-            Registered {r.createdAt}
-            {r.updatedBy && ` · ${REG_STATUS_LABELS[r.status]} by ${r.updatedBy}, ${r.updatedAt}`}
-          </p>
-          {r.statusNote && <p className="text-xs"><span className="text-foreground/60">Note:</span> {r.statusNote}</p>}
-        </div>
-      </div>
-      <RegistrationStatusForm id={r.id} status={r.status} note={r.statusNote} />
-    </li>
   );
 }

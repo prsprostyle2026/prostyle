@@ -1,6 +1,6 @@
 "use server";
 
-import { MIN_PASSWORD_LENGTH, checkCredentials, hashPassword, requireUser } from "@/lib/auth";
+import { MIN_PASSWORD_LENGTH, checkCredentials, hashPassword, requireAnyUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 export type ChangePasswordState = { error?: string; success?: string } | undefined;
@@ -9,7 +9,7 @@ export async function changePassword(
   _prev: ChangePasswordState,
   formData: FormData,
 ): Promise<ChangePasswordState> {
-  const me = await requireUser();
+  const { username: me } = await requireAnyUser();
   const current = String(formData.get("current") ?? "");
   const next = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");

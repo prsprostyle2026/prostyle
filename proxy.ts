@@ -22,5 +22,6 @@ export const config = {
     "/reports/:path*",
     "/staff/:path*",
     "/account/:path*",
+    "/my-tournaments/:path*",
   ],
 };

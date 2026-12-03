@@ -5,12 +5,16 @@ import { startTransition, useActionState, useState } from "react";
 import { shrinkFormImages } from "@/app/components/shrinkImage";
 import { rupees } from "@/lib/format";
 import {
-  AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, IMAGE_TYPES, JERSEY_SIZES, LIMITS, MAX_FILE_BYTES, PLAYER_ROLES, PROFILE_LIMITS, fileSizeLabel,
+  AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, IMAGE_TYPES, JERSEY_SIZES, LIMITS, MAX_FILE_BYTES, PAYMENT_PROOF_TYPES, PLAYER_ROLES, PROFILE_LIMITS,
+  fileSizeLabel,
 } from "@/lib/tournament-options";
 import { registerPlayer, type RegisterState } from "../actions";
 
 const inputCls =
   "w-full rounded-md border border-foreground/15 bg-background px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30";
+// File pickers on some phones filter by extension, so list both the types and the extensions.
+const DOC_ACCEPT = [...AADHAAR_TYPES, ".jpg", ".jpeg", ".png", ".webp", ".pdf"].join(",");
+const PROOF_ACCEPT = [...PAYMENT_PROOF_TYPES, ".jpg", ".jpeg", ".png", ".webp", ".pdf"].join(",");
 const fileCls =
   "block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-accent/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-accent-ink hover:file:bg-accent/25";
 
@@ -20,15 +24,17 @@ export default function RegisterForm({
   entryFee,
   upiId,
   upiQrUrl,
+  jerseyEnabled,
 }: {
   tournamentId: string;
   tournamentName: string;
   entryFee: number;
   upiId: string;
   upiQrUrl: string | null;
+  jerseyEnabled: boolean;
 }) {
   const [state, dispatch, pending] = useActionState(
-    async (prev: RegisterState, fd: FormData) => registerPlayer(tournamentId, prev, await shrinkFormImages(fd, ["aadhaar", "photo"])),
+    async (prev: RegisterState, fd: FormData) => registerPlayer(tournamentId, prev, await shrinkFormImages(fd, ["aadhaar", "photo", "paymentProof"])),
     undefined,
   );
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -68,7 +74,8 @@ export default function RegisterForm({
         const form = e.currentTarget;
         const err =
           checkFile(form.elements.namedItem("aadhaar") as HTMLInputElement, AADHAAR_TYPES, "Aadhaar card") ||
-          checkFile(form.elements.namedItem("photo") as HTMLInputElement, IMAGE_TYPES, "Player photo");
+          checkFile(form.elements.namedItem("photo") as HTMLInputElement, IMAGE_TYPES, "Player photo") ||
+          (entryFee > 0 ? checkFile(form.elements.namedItem("paymentProof") as HTMLInputElement, PAYMENT_PROOF_TYPES, "Payment screenshot") : "");
         setFileError(err);
         if (err) return;
         const fd = new FormData(form);
@@ -97,7 +104,7 @@ export default function RegisterForm({
                   Pay with a UPI app
                 </a>
               )}
-              <p className="text-neutral-600">Keep the UPI transaction ID (UTR); you&apos;ll need it below.</p>
+              <p className="text-neutral-600">Take a screenshot of the payment and note the UPI transaction ID (UTR); you&apos;ll need both below.</p>
             </div>
           </div>
         </div>
@@ -128,6 +135,16 @@ export default function RegisterForm({
                 className={inputCls}
               />
             </Field>
+          )}
+          {entryFee > 0 && (
+            <div className="sm:col-span-2">
+              <Field label="Payment screenshot" required>
+                <input name="paymentProof" type="file" required accept={PROOF_ACCEPT} className={fileCls} />
+              </Field>
+              <p className="mt-1 text-xs text-foreground/60">
+                The success screen from GPay, PhonePe, Paytm or your bank app showing {rupees(entryFee)} paid. Photo or PDF.
+              </p>
+            </div>
           )}
         </div>
       </div>
@@ -171,6 +188,8 @@ export default function RegisterForm({
           <Field label="Current / previous team">
             <input name="previousTeam" maxLength={PROFILE_LIMITS.previousTeam} placeholder="Club, company or college team" defaultValue={v?.previousTeam} className={inputCls} />
           </Field>
+          {jerseyEnabled && (
+            <>
           <Field label="Jersey size" required>
             <select name="jerseySize" required defaultValue={v?.jerseySize ?? ""} className={inputCls}>
               <option value="" disabled>Choose…</option>
@@ -183,6 +202,8 @@ export default function RegisterForm({
           <Field label="Preferred jersey number">
             <input name="jerseyNumber" inputMode="numeric" pattern="\d{1,3}" maxLength={3} placeholder="e.g. 18" defaultValue={v?.jerseyNumber} className={inputCls} />
           </Field>
+            </>
+          )}
         </div>
         <Field label="Achievements / highlights">
           <textarea
@@ -194,15 +215,20 @@ export default function RegisterForm({
             className={inputCls}
           />
         </Field>
+        {jerseyEnabled && (
         <p className="-mt-2 text-xs text-foreground/60">
           <Link href="/size-guide" target="_blank" className="font-semibold text-accent-ink hover:underline">Size chart</Link> for choosing the jersey size.
         </p>
+        )}
       </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Aadhaar card (photo or PDF)" required>
-          <input name="aadhaar" type="file" required accept={AADHAAR_TYPES.join(",")} className={fileCls} />
-        </Field>
+        <div>
+          <Field label="Aadhaar card (image or PDF)" required>
+            <input name="aadhaar" type="file" required accept={DOC_ACCEPT} className={fileCls} />
+          </Field>
+          <p className="mt-1 text-xs text-foreground/60">A photo or scan of the card (JPG, PNG) or the e-Aadhaar PDF, up to {fileSizeLabel(MAX_FILE_BYTES)}.</p>
+        </div>
         <Field label="Player photo" required>
           <div className="flex items-center gap-3">
             {photoPreview && (

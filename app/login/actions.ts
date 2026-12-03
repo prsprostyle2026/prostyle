@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { checkCredentials } from "@/lib/auth";
+import { checkCredentials, homeFor } from "@/lib/auth";
 import { SESSION_COOKIE, SESSION_MAX_AGE, createSessionToken } from "@/lib/session-token";
 
 export type LoginState = { error?: string; username?: string } | undefined;
@@ -32,7 +32,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     path: "/",
     maxAge: SESSION_MAX_AGE,
   });
-  redirect("/bill");
+  redirect(await homeFor(user));
 }
 
 export async function logout() {

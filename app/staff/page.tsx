@@ -26,7 +26,7 @@ async function StaffContent() {
   const { username: me, isRoot } = await requireUserWithRole();
   const { rows: staff } = await query<StaffRow>(
     `SELECT username, active, is_root AS "isRoot", to_char(created_at, 'DD Mon YYYY') AS added
-     FROM staff_users ORDER BY is_root DESC, username`,
+     FROM staff_users WHERE role = 'staff' ORDER BY is_root DESC, username`,
   );
 
   return (

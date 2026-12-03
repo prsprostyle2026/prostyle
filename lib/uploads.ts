@@ -2,9 +2,9 @@ import "server-only";
 import type { PoolClient } from "./db";
 import { MAX_FILE_BYTES, fileSizeLabel } from "./tournament-options";
 
-export type UploadKind = "tournament_banner" | "upi_qr" | "aadhaar" | "player_photo";
+export type UploadKind = "tournament_banner" | "upi_qr" | "aadhaar" | "player_photo" | "payment_proof";
 
-// Files anyone may see. Aadhaar cards and player photos are only served to signed-in staff.
+// Files anyone may see. Aadhaar cards, player photos and payment screenshots are only served to signed-in staff.
 export const PUBLIC_UPLOAD_KINDS: UploadKind[] = ["tournament_banner", "upi_qr"];
 
 // Work out the real file type from its first bytes, so a renamed file can't pretend to be an image.

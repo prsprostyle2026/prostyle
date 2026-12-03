@@ -29,7 +29,7 @@ export async function addStaffUser(_prev: AddStaffState, formData: FormData): Pr
     "INSERT INTO staff_users (username, password_hash) VALUES ($1, $2) ON CONFLICT (username) DO NOTHING",
     [username, await hashPassword(password)],
   );
-  if (!rowCount) return { error: `A staff user named "${username}" already exists.`, username };
+  if (!rowCount) return { error: `The username "${username}" is already taken (by staff or a tournament login).`, username };
 
   refresh();
   return { success: `Added ${username}. They can sign in now.` };
@@ -43,7 +43,7 @@ export async function setStaffActive(formData: FormData): Promise<void> {
   const username = String(formData.get("username") ?? "");
   const active = formData.get("active") === "true";
   if (username === me.username) return;
-  await query("UPDATE staff_users SET active = $2, updated_at = now() WHERE username = $1 AND NOT is_root", [
+  await query("UPDATE staff_users SET active = $2, updated_at = now() WHERE username = $1 AND NOT is_root AND role = 'staff'", [
     username,
     active,
   ]);
@@ -68,7 +68,7 @@ export async function resetStaffPassword(
   if (password !== confirm) return { error: "The two passwords do not match." };
 
   const { rowCount } = await query(
-    "UPDATE staff_users SET password_hash = $2, updated_at = now() WHERE username = $1 AND NOT is_root",
+    "UPDATE staff_users SET password_hash = $2, updated_at = now() WHERE username = $1 AND NOT is_root AND role = 'staff'",
     [String(username), await hashPassword(password)],
   );
   if (!rowCount) {

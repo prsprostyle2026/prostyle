@@ -158,13 +158,13 @@ async function Content({ params, searchParams }: {
                   <th className="px-3 py-2.5 text-right">Age</th>
                   <th className="px-3 py-2.5">City / area</th>
                   <th className="px-3 py-2.5">Team</th>
-                  <th className="px-3 py-2.5">Jersey</th>
+                  {t.jerseyEnabled && <th className="px-3 py-2.5">Jersey</th>}
                   <th className="px-3 py-2.5">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-foreground/10">
                 {players.map((r) => (
-                  <PlayerRow key={r.id} r={r} n={number.get(r.id)!} />
+                  <PlayerRow key={r.id} r={r} n={number.get(r.id)!} jersey={t.jerseyEnabled} />
                 ))}
               </tbody>
             </table>
@@ -188,7 +188,7 @@ const STATUS_BADGE: Record<RegStatus, string> = {
   rejected: "bg-foreground/10 text-foreground/60",
 };
 
-function PlayerRow({ r, n }: { r: Registration; n: number }) {
+function PlayerRow({ r, n, jersey: showJersey }: { r: Registration; n: number; jersey: boolean }) {
   const jersey = [r.jerseySize, r.jerseyName, r.jerseyNumber && `#${r.jerseyNumber}`].filter(Boolean).join(" · ");
   return (
     <tr className="break-inside-avoid align-middle hover:bg-foreground/3">
@@ -211,7 +211,7 @@ function PlayerRow({ r, n }: { r: Registration; n: number }) {
       <td className="px-3 py-2 text-right tabular-nums">{r.age ?? "—"}</td>
       <td className="px-3 py-2">{r.city || "—"}</td>
       <td className="px-3 py-2">{r.previousTeam || "—"}</td>
-      <td className="whitespace-nowrap px-3 py-2">{jersey || "—"}</td>
+      {showJersey && <td className="whitespace-nowrap px-3 py-2">{jersey || "—"}</td>}
       <td className="px-3 py-2">
         <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_BADGE[r.status]}`}>{REG_STATUS_LABELS[r.status]}</span>
       </td>

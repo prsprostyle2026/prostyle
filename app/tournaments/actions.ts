@@ -4,7 +4,8 @@ import { isValidPhone, phoneKey } from "@/app/bill/phone";
 import { withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
 import {
-  AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, IMAGE_TYPES, JERSEY_SIZES, LIMITS, MAX_AGE, MIN_AGE, PLAYER_ROLES, PROFILE_LIMITS, ageOn,
+  AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, IMAGE_TYPES, JERSEY_SIZES, LIMITS, MAX_AGE, MIN_AGE, PAYMENT_PROOF_TYPES, PLAYER_ROLES, PROFILE_LIMITS,
+  ageOn,
 } from "@/lib/tournament-options";
 import { readUpload, saveUpload } from "@/lib/uploads";
 
@@ -50,10 +51,16 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
   if (!(PLAYER_ROLES as readonly string[]).includes(values.playerRole)) return fail("Please choose the player type (batsman, bowler, all-rounder or wicket-keeper).");
   if (!(BATTING_STYLES as readonly string[]).includes(values.battingStyle)) return fail("Please choose the batting style.");
   if (!(BOWLING_STYLES as readonly string[]).includes(values.bowlingStyle)) return fail("Please choose the bowling style (or Does not bowl).");
-  if (!JERSEY_SIZES.includes(values.jerseySize)) return fail("Please choose a jersey size.");
-  if (values.jerseyName && !/^[A-Z .'-]+$/.test(values.jerseyName)) return fail("The name on the jersey can only have letters, spaces and dots.");
-  if (values.jerseyNumber && !/^\d{1,3}$/.test(values.jerseyNumber)) return fail("The jersey number must be 0 to 999.");
+  // Jersey questions are only asked when the tournament gives jerseys; checked again once the tournament is loaded.
+  const jerseyGiven = values.jerseySize !== "" || values.jerseyName !== "" || values.jerseyNumber !== "";
+  if (jerseyGiven) {
+    if (!JERSEY_SIZES.includes(values.jerseySize)) return fail("Please choose a jersey size.");
+    if (values.jerseyName && !/^[A-Z .'-]+$/.test(values.jerseyName)) return fail("The name on the jersey can only have letters, spaces and dots.");
+    if (values.jerseyNumber && !/^\d{1,3}$/.test(values.jerseyNumber)) return fail("The jersey number must be 0 to 999.");
+  }
 
+  const paymentProof = await readUpload(formData.get("paymentProof"), "Payment screenshot", PAYMENT_PROOF_TYPES);
+  if (paymentProof.kind === "error") return fail(paymentProof.error);
   const aadhaar = await readUpload(formData.get("aadhaar"), "Aadhaar card", AADHAAR_TYPES);
   if (aadhaar.kind === "error") return fail(aadhaar.error);
   if (aadhaar.kind === "empty") return fail("Please upload the player's Aadhaar card.");
@@ -64,8 +71,8 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
 
   try {
     return await withTransaction(async (db) => {
-      const { rows } = await db.query<{ name: string; entry_fee: string; can_register: boolean; starts_on: string }>(
-        `SELECT name, entry_fee, to_char(starts_on, 'YYYY-MM-DD') AS starts_on,
+      const { rows } = await db.query<{ name: string; entry_fee: string; can_register: boolean; starts_on: string; jersey_enabled: boolean }>(
+        `SELECT name, entry_fee, jersey_enabled, to_char(starts_on, 'YYYY-MM-DD') AS starts_on,
                 (registration_open AND published AND coalesce(register_by, starts_on) >= (now() AT TIME ZONE 'Asia/Kolkata')::date) AS can_register
          FROM tournaments WHERE id = $1 FOR SHARE`,
         [tournamentId],
@@ -75,8 +82,16 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
       if (!t.can_register) return fail("Registrations for this tournament are closed.");
       const age = ageOn(values.dateOfBirth, t.starts_on);
       if (!(age >= MIN_AGE && age <= MAX_AGE)) return fail("Please check the date of birth.");
-      if (Number(t.entry_fee) > 0 && !PAYMENT_REF_RE.test(values.paymentRef)) {
+      const paid = Number(t.entry_fee) > 0;
+      if (paid && !PAYMENT_REF_RE.test(values.paymentRef)) {
         return fail("Enter the UPI transaction ID (UTR) from your payment: 6 or more letters and numbers.");
+      }
+      if (paid && paymentProof.kind !== "file") return fail("Please upload the screenshot of your UPI payment.");
+      if (t.jersey_enabled && !jerseyGiven) return fail("Please choose a jersey size.");
+      if (!t.jersey_enabled) {
+        values.jerseySize = "";
+        values.jerseyName = "";
+        values.jerseyNumber = "";
       }
 
       const phone = phoneKey(values.phone);
@@ -85,12 +100,13 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
 
       const aadhaarId = await saveUpload(db, "aadhaar", aadhaar);
       const photoId = await saveUpload(db, "player_photo", photo);
+      const proofId = paid && paymentProof.kind === "file" ? await saveUpload(db, "payment_proof", paymentProof) : null;
       await db.query(
-        `INSERT INTO tournament_registrations (tournament_id, player_name, phone, email, aadhaar_id, photo_id, payment_ref,
+        `INSERT INTO tournament_registrations (tournament_id, player_name, phone, email, aadhaar_id, photo_id, payment_ref, payment_proof_id,
            player_role, batting_style, bowling_style, date_of_birth, city, jersey_size, jersey_name, jersey_number, previous_team, achievements)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
         [
-          tournamentId, values.playerName, phone, values.email, aadhaarId, photoId, values.paymentRef,
+          tournamentId, values.playerName, phone, values.email, aadhaarId, photoId, paid ? values.paymentRef : "", proofId,
           values.playerRole, values.battingStyle, values.bowlingStyle, values.dateOfBirth, values.city,
           values.jerseySize, values.jerseyName, values.jerseyNumber, values.previousTeam, values.achievements,
         ],

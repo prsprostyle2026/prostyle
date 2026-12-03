@@ -62,7 +62,7 @@ async function TournamentContent({ params }: { params: PageProps<"/tournaments/[
           {t.canRegister ? (
             <>
               <p className="mt-1 mb-4 text-sm text-foreground/60">One form per player. Fields marked * are required.</p>
-              <RegisterForm tournamentId={t.id} tournamentName={t.name} entryFee={t.entryFee} upiId={t.upiId} upiQrUrl={t.upiQrUrl} />
+              <RegisterForm tournamentId={t.id} tournamentName={t.name} entryFee={t.entryFee} upiId={t.upiId} upiQrUrl={t.upiQrUrl} jerseyEnabled={t.jerseyEnabled} />
             </>
           ) : (
             <p className="mt-4 rounded-xl border border-foreground/10 px-4 py-8 text-center text-foreground/70">

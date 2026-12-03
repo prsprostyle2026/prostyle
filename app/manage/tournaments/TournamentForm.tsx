@@ -24,6 +24,7 @@ export type TournamentFormValues = {
   upiQrUrl: string | null;
   registrationOpen: boolean;
   published: boolean;
+  jerseyEnabled: boolean;
 };
 
 // Create a tournament, or edit one when `t` is given.
@@ -36,7 +37,7 @@ export default function TournamentForm({ t }: { t?: TournamentFormValues }) {
   const [qrPreview, setQrPreview] = useState<string | null>(null);
   const v = state?.values;
   const str = (key: keyof NonNullable<typeof v>, fallback: string) => v?.[key] ?? fallback;
-  const checked = (key: "registrationOpen" | "published", fallback: boolean) => (v ? v[key] === "on" : fallback);
+  const checked = (key: "registrationOpen" | "published" | "jerseyEnabled", fallback: boolean) => (v ? v[key] === "on" : fallback);
 
   const preview = (set: typeof setBannerPreview) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -106,13 +107,20 @@ export default function TournamentForm({ t }: { t?: TournamentFormValues }) {
       />
 
       <div className="space-y-2 text-sm">
+        <label className="flex items-start gap-2">
+          <input name="jerseyEnabled" type="checkbox" defaultChecked={checked("jerseyEnabled", t?.jerseyEnabled ?? true)} className="mt-0.5 h-4 w-4 accent-accent" />
+          <span>
+            Players get a jersey
+            <span className="block text-xs text-foreground/60">Ask for jersey size, name and number in the registration form. Untick to hide all jersey questions.</span>
+          </span>
+        </label>
         <label className="flex items-center gap-2">
           <input name="registrationOpen" type="checkbox" defaultChecked={checked("registrationOpen", t?.registrationOpen ?? true)} className="h-4 w-4 accent-accent" />
           Registrations open
         </label>
         <label className="flex items-center gap-2">
           <input name="published" type="checkbox" defaultChecked={checked("published", t?.published ?? true)} className="h-4 w-4 accent-accent" />
-          Show on the public &quot;Our tournaments&quot; page
+          Enabled (show on the public &quot;Our tournaments&quot; page)
         </label>
       </div>
 

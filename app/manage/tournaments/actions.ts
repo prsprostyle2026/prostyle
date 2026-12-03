@@ -3,8 +3,8 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { diff, writeAudit } from "@/lib/audit";
-import { requireUser } from "@/lib/auth";
-import { withTransaction } from "@/lib/db";
+import { MIN_PASSWORD_LENGTH, USERNAME_RULE, hashPassword, requireUser } from "@/lib/auth";
+import { query, withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
 import { rupees } from "@/lib/format";
 import { IMAGE_TYPES, LIMITS, REG_STATUS_LABELS, isRegStatus } from "@/lib/tournament-options";
@@ -31,6 +31,7 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
     upiId: get("upiId", LIMITS.upiId),
     registrationOpen: formData.get("registrationOpen") === "on" ? "on" : "",
     published: formData.get("published") === "on" ? "on" : "",
+    jerseyEnabled: formData.get("jerseyEnabled") === "on" ? "on" : "",
   };
   const fail = (error: string): TournamentFormState => ({ error, values });
 
@@ -59,7 +60,8 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
                 coalesce(to_char(ends_on, 'YYYY-MM-DD'), '') AS "endsOn", coalesce(to_char(register_by, 'YYYY-MM-DD'), '') AS "registerBy",
                 entry_fee::text AS "entryFee", upi_id, upi_qr_id,
                 CASE WHEN registration_open THEN 'Open' ELSE 'Closed' END AS "registrationOpen",
-                CASE WHEN published THEN 'Shown' ELSE 'Hidden' END AS published
+                CASE WHEN published THEN 'Enabled' ELSE 'Disabled' END AS published,
+                CASE WHEN jersey_enabled THEN 'Asked' ELSE 'Not asked' END AS "jerseyEnabled"
          FROM tournaments WHERE id = $1 FOR UPDATE`,
         [id],
       );
@@ -68,7 +70,7 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
       const r = rows[0];
       before = {
         name: r.name, description: r.description, venue: r.venue, startsOn: r.startsOn, endsOn: r.endsOn, registerBy: r.registerBy,
-        entryFee: rupees(Number(r.entryFee)), upiId: r.upi_id, registrationOpen: r.registrationOpen, published: r.published,
+        entryFee: rupees(Number(r.entryFee)), upiId: r.upi_id, registrationOpen: r.registrationOpen, published: r.published, jerseyEnabled: r.jerseyEnabled,
       };
     }
     if (fee > 0 && qr.kind === "empty" && !current?.upi_qr_id && !values.upiId) {
@@ -79,7 +81,7 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
     const qrId = qr.kind === "file" ? await saveUpload(db, "upi_qr", qr) : null;
     const params = [
       values.name, values.description, values.venue, values.startsOn, values.endsOn || null, values.registerBy || null,
-      fee, values.upiId, values.registrationOpen === "on", values.published === "on", actor, bannerId, qrId,
+      fee, values.upiId, values.registrationOpen === "on", values.published === "on", actor, bannerId, qrId, values.jerseyEnabled === "on",
     ];
 
     let tournamentId: string;
@@ -87,8 +89,8 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
       await db.query(
         `UPDATE tournaments SET name = $1, description = $2, venue = $3, starts_on = $4, ends_on = $5, register_by = $6,
                 entry_fee = $7, upi_id = $8, registration_open = $9, published = $10, updated_by = $11, updated_at = now(),
-                banner_id = coalesce($12, banner_id), upi_qr_id = coalesce($13, upi_qr_id)
-         WHERE id = $14`,
+                banner_id = coalesce($12, banner_id), upi_qr_id = coalesce($13, upi_qr_id), jersey_enabled = $14
+         WHERE id = $15`,
         [...params, id],
       );
       tournamentId = id;
@@ -96,11 +98,12 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
         ...values,
         entryFee: rupees(fee),
         registrationOpen: values.registrationOpen ? "Open" : "Closed",
-        published: values.published ? "Shown" : "Hidden",
+        published: values.published ? "Enabled" : "Disabled",
+        jerseyEnabled: values.jerseyEnabled ? "Asked" : "Not asked",
       };
       const changes = diff(before!, after, {
         name: "Name", description: "Description", venue: "Venue", startsOn: "Starts", endsOn: "Ends", registerBy: "Register by",
-        entryFee: "Entry fee", upiId: "UPI ID", registrationOpen: "Registrations", published: "Public page",
+        entryFee: "Entry fee", upiId: "UPI ID", registrationOpen: "Registrations", published: "Public page", jerseyEnabled: "Jersey details",
       }) ?? {};
       if (bannerId) changes["Tournament image"] = { from: "old image", to: "new image" };
       if (qrId) changes["UPI QR"] = { from: "old image", to: "new image" };
@@ -110,8 +113,8 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
     } else {
       const { rows } = await db.query<{ id: string }>(
         `INSERT INTO tournaments (name, description, venue, starts_on, ends_on, register_by, entry_fee, upi_id,
-                                  registration_open, published, created_by, banner_id, upi_qr_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+                                  registration_open, published, created_by, banner_id, upi_qr_id, jersey_enabled)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
         params,
       );
       tournamentId = rows[0].id;
@@ -169,8 +172,38 @@ export async function setRegistrationStatus(registrationId: string, _prev: Statu
   return { saved: true };
 }
 
-// Only tournaments nobody has registered for can be deleted; otherwise hide them instead.
-export async function deleteTournament(id: string): Promise<{ error: string } | void> {
+// Quick switches on the tournament page: disable/enable the tournament (public page) or close/reopen registrations.
+export async function setTournamentSwitch(id: string, field: "published" | "registrationOpen", on: boolean): Promise<{ error: string } | void> {
+  const actor = await requireUser();
+  if (!isUuid(id)) return { error: "This tournament no longer exists." };
+  const column = field === "published" ? "published" : "registration_open";
+  const error = await withTransaction(async (db) => {
+    const { rows } = await db.query<{ name: string; value: boolean }>(`SELECT name, ${column} AS value FROM tournaments WHERE id = $1 FOR UPDATE`, [id]);
+    const t = rows[0];
+    if (!t) return "This tournament no longer exists.";
+    if (t.value === on) return null;
+    await db.query(`UPDATE tournaments SET ${column} = $2, updated_by = $3, updated_at = now() WHERE id = $1`, [id, on, actor]);
+    const [label, from, to] = field === "published"
+      ? ["Public page", on ? "Disabled" : "Enabled", on ? "Enabled" : "Disabled"]
+      : ["Registrations", on ? "Closed" : "Open", on ? "Open" : "Closed"];
+    await writeAudit(db, {
+      customerId: null,
+      entity: "tournament",
+      entityId: id,
+      action: "updated",
+      summary: field === "published" ? `Tournament ${t.name} ${on ? "enabled" : "disabled"}` : `Tournament ${t.name}: registrations ${on ? "reopened" : "closed"}`,
+      changes: { [label]: { from, to } },
+      actor,
+    });
+    return null;
+  });
+  if (error) return { error };
+  refresh();
+}
+
+// Deletes the tournament for good: its registrations, the players' Aadhaar cards and photos, and its images.
+// When players have registered, staff must type the tournament name to confirm.
+export async function deleteTournament(id: string, confirmName = ""): Promise<{ error: string } | void> {
   const actor = await requireUser();
   if (!isUuid(id)) return { error: "This tournament no longer exists." };
   const error = await withTransaction(async (db) => {
@@ -181,15 +214,146 @@ export async function deleteTournament(id: string): Promise<{ error: string } | 
     );
     const t = rows[0];
     if (!t) return "This tournament no longer exists.";
-    if (t.regs > 0) return "Players have registered for this tournament, so it can't be deleted. Untick \"Show on the public page\" to hide it.";
-    await db.query("DELETE FROM tournaments WHERE id = $1", [id]);
-    await db.query(
-      "DELETE FROM uploads WHERE id = ANY($1) AND NOT EXISTS (SELECT 1 FROM tournaments WHERE banner_id = uploads.id OR upi_qr_id = uploads.id)",
-      [[t.banner_id, t.upi_qr_id].filter(Boolean)],
+    const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+    if (t.regs > 0 && norm(confirmName) !== norm(t.name)) return "Type the tournament name exactly to confirm.";
+    const regs = await db.query<{ aadhaar_id: string; photo_id: string; payment_proof_id: string | null }>(
+      "DELETE FROM tournament_registrations WHERE tournament_id = $1 RETURNING aadhaar_id, photo_id, payment_proof_id",
+      [id],
     );
-    await writeAudit(db, { customerId: null, entity: "tournament", entityId: id, action: "deleted", summary: `Tournament ${t.name} deleted`, actor });
+    // Tournament logins that could only see this tournament go with it.
+    await db.query(
+      `DELETE FROM staff_users u WHERE u.role = 'tournament'
+         AND EXISTS (SELECT 1 FROM tournament_user_access a WHERE a.user_id = u.id AND a.tournament_id = $1)
+         AND NOT EXISTS (SELECT 1 FROM tournament_user_access a WHERE a.user_id = u.id AND a.tournament_id <> $1)`,
+      [id],
+    );
+    await db.query("DELETE FROM tournaments WHERE id = $1", [id]);
+    const files = [t.banner_id, t.upi_qr_id, ...regs.rows.flatMap((r) => [r.aadhaar_id, r.photo_id, r.payment_proof_id])].filter(Boolean);
+    await db.query(
+      `DELETE FROM uploads WHERE id = ANY($1)
+         AND NOT EXISTS (SELECT 1 FROM tournaments WHERE banner_id = uploads.id OR upi_qr_id = uploads.id)
+         AND NOT EXISTS (SELECT 1 FROM tournament_registrations WHERE aadhaar_id = uploads.id OR photo_id = uploads.id OR payment_proof_id = uploads.id)`,
+      [files],
+    );
+    const n = regs.rowCount ?? 0;
+    await writeAudit(db, {
+      customerId: null,
+      entity: "tournament",
+      entityId: id,
+      action: "deleted",
+      summary: `Tournament ${t.name} deleted${n ? ` with ${n} registration${n === 1 ? "" : "s"}` : ""}`,
+      actor,
+    });
     return null;
   });
   if (error) return { error };
-  redirect("/manage/tournaments");
+  redirect("/manage/tournaments?deleted=1");
+}
+
+export type LoginFormState = { error?: string; success?: string; username?: string } | undefined;
+
+// Staff create a login for a tournament's organisers, or give an existing tournament login
+// access to this tournament too. Staff usernames can't be used.
+export async function addTournamentLogin(tournamentId: string, _prev: LoginFormState, formData: FormData): Promise<LoginFormState> {
+  const actor = await requireUser();
+  const username = String(formData.get("username") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  if (!isUuid(tournamentId)) return { error: "This tournament no longer exists.", username };
+  if (!USERNAME_RULE.test(username)) {
+    return { error: "Username must be 2–32 characters: lowercase letters, numbers, dot, dash or underscore.", username };
+  }
+
+  const result = await withTransaction(async (db): Promise<LoginFormState> => {
+    const t = (await db.query<{ name: string }>("SELECT name FROM tournaments WHERE id = $1 FOR SHARE", [tournamentId])).rows[0];
+    if (!t) return { error: "This tournament no longer exists.", username };
+    const existing = (await db.query<{ id: string; role: string }>("SELECT id, role FROM staff_users WHERE username = $1 FOR UPDATE", [username])).rows[0];
+    let userId: string;
+    let created = false;
+    if (existing) {
+      if (existing.role !== "tournament") return { error: `"${username}" is a staff username. Choose a different username.`, username };
+      userId = existing.id;
+      const dup = await db.query("SELECT 1 FROM tournament_user_access WHERE user_id = $1 AND tournament_id = $2", [userId, tournamentId]);
+      if (dup.rows[0]) return { error: `${username} can already see this tournament.`, username };
+    } else {
+      if (password.length < MIN_PASSWORD_LENGTH) return { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, username };
+      const { rows } = await db.query<{ id: string }>(
+        "INSERT INTO staff_users (username, password_hash, role) VALUES ($1, $2, 'tournament') RETURNING id",
+        [username, await hashPassword(password)],
+      );
+      userId = rows[0].id;
+      created = true;
+    }
+    await db.query("INSERT INTO tournament_user_access (user_id, tournament_id, granted_by) VALUES ($1, $2, $3)", [userId, tournamentId, actor]);
+    await writeAudit(db, {
+      customerId: null,
+      entity: "tournament",
+      entityId: tournamentId,
+      action: "updated",
+      summary: `${created ? "Created login" : "Gave login"} ${username} access to tournament ${t.name}`,
+      actor,
+    });
+    return {
+      success: created
+        ? `Created ${username}. They can sign in at /login and will only see this tournament. Share the password with them.`
+        : `${username} already had a login; they can now see this tournament too. Their password wasn't changed.`,
+    };
+  });
+  if (result?.success) refresh();
+  return result;
+}
+
+// Takes a login's access to this tournament away. A login left with no tournaments is deleted.
+export async function removeTournamentLogin(tournamentId: string, username: string): Promise<{ error: string } | void> {
+  const actor = await requireUser();
+  if (!isUuid(tournamentId)) return { error: "This tournament no longer exists." };
+  const error = await withTransaction(async (db) => {
+    const { rows } = await db.query<{ id: string; name: string }>(
+      `SELECT u.id, t.name FROM tournament_user_access a
+       JOIN staff_users u ON u.id = a.user_id AND u.role = 'tournament'
+       JOIN tournaments t ON t.id = a.tournament_id
+       WHERE a.tournament_id = $1 AND u.username = $2 FOR UPDATE OF a`,
+      [tournamentId, username],
+    );
+    const row = rows[0];
+    if (!row) return "This login doesn't have access to this tournament.";
+    await db.query("DELETE FROM tournament_user_access WHERE user_id = $1 AND tournament_id = $2", [row.id, tournamentId]);
+    const left = await db.query("SELECT 1 FROM tournament_user_access WHERE user_id = $1 LIMIT 1", [row.id]);
+    if (!left.rows[0]) await db.query("DELETE FROM staff_users WHERE id = $1 AND role = 'tournament'", [row.id]);
+    await writeAudit(db, {
+      customerId: null,
+      entity: "tournament",
+      entityId: tournamentId,
+      action: "updated",
+      summary: `Removed login ${username} from tournament ${row.name}${left.rows[0] ? "" : " (login deleted)"}`,
+      actor,
+    });
+    return null;
+  });
+  if (error) return { error };
+  refresh();
+}
+
+// Staff set a new password for a tournament login that can see this tournament.
+export async function resetTournamentLoginPassword(
+  tournamentId: string,
+  username: string,
+  _prev: LoginFormState,
+  formData: FormData,
+): Promise<LoginFormState> {
+  const actor = await requireUser();
+  const password = String(formData.get("password") ?? "");
+  if (!isUuid(tournamentId)) return { error: "This tournament no longer exists." };
+  if (password.length < MIN_PASSWORD_LENGTH) return { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` };
+  const { rowCount } = await query(
+    `UPDATE staff_users u SET password_hash = $3, updated_at = now()
+     WHERE u.username = $2 AND u.role = 'tournament'
+       AND EXISTS (SELECT 1 FROM tournament_user_access a WHERE a.user_id = u.id AND a.tournament_id = $1)`,
+    [tournamentId, username, await hashPassword(password)],
+  );
+  if (!rowCount) return { error: "This login doesn't have access to this tournament." };
+  await query(
+    `INSERT INTO audit_log (customer_id, entity, entity_id, action, summary, actor) VALUES (NULL, 'tournament', $1, 'updated', $2, $3)`,
+    [tournamentId, `Password reset for login ${username}`, actor],
+  );
+  return { success: `New password set for ${username}. Share it with them.` };
 }

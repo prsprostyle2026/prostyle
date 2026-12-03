@@ -1,10 +1,12 @@
-import { getSignedInUser } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
+import { canSeeRegistrationFile } from "@/lib/tournament-users";
 import { PUBLIC_UPLOAD_KINDS, type UploadKind } from "@/lib/uploads";
 
 // GET /files/<id>: an uploaded file. Tournament banners and UPI QR codes are public;
-// Aadhaar cards and player photos are only sent to signed-in staff.
+// Aadhaar cards, player photos and payment screenshots are only sent to signed-in staff, and to
+// tournament users for registrations in the tournaments they have been given.
 export async function GET(_req: Request, ctx: RouteContext<"/files/[id]">) {
   const { id } = await ctx.params;
   if (!isUuid(id)) return new Response("Not found", { status: 404 });
@@ -17,7 +19,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/files/[id]">) {
 
   const isPublic = PUBLIC_UPLOAD_KINDS.includes(file.kind);
   // Same answer for "doesn't exist" and "not allowed", so private file ids can't be probed.
-  if (!isPublic && !(await getSignedInUser())) return new Response("Not found", { status: 404 });
+  if (!isPublic) {
+    const user = await getSessionUser();
+    const allowed = user?.role === "staff" || (user?.role === "tournament" && (await canSeeRegistrationFile(user.id, id)));
+    if (!allowed) return new Response("Not found", { status: 404 });
+  }
 
   return new Response(new Uint8Array(file.data), {
     headers: {
