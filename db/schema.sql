@@ -414,3 +414,9 @@ ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS start_week  int CHECK (start_we
 UPDATE tournaments SET start_month = date_trunc('month', starts_on)::date, start_week = least(4, (extract(day FROM starts_on)::int + 6) / 7)
   WHERE start_month IS NULL AND starts_on IS NOT NULL;
 ALTER TABLE tournaments ALTER COLUMN starts_on DROP NOT NULL;
+
+-- Auction team logos (public, like tournament banners: shown on the auction big screen).
+ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
+ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check
+  CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card', 'team_logo'));
+ALTER TABLE auction_teams ADD COLUMN IF NOT EXISTS logo_id uuid REFERENCES uploads(id);

@@ -319,6 +319,7 @@ export async function deleteTournament(id: string, confirmName = ""): Promise<{ 
       [id],
     );
     const teams = await db.query<{ payment_proof_id: string | null }>("DELETE FROM tournament_teams WHERE tournament_id = $1 RETURNING payment_proof_id", [id]);
+    const auctionTeams = await db.query<{ logo_id: string | null }>("DELETE FROM auction_teams WHERE tournament_id = $1 RETURNING logo_id", [id]);
     // Tournament logins that could only see this tournament go with it.
     await db.query(
       `DELETE FROM staff_users u WHERE u.role = 'tournament'
@@ -331,13 +332,15 @@ export async function deleteTournament(id: string, confirmName = ""): Promise<{ 
       t.banner_id, t.upi_qr_id,
       ...regs.rows.flatMap((r) => [r.aadhaar_id, r.photo_id, r.payment_proof_id, r.company_id_card_id]),
       ...teams.rows.map((r) => r.payment_proof_id),
+      ...auctionTeams.rows.map((r) => r.logo_id),
     ].filter(Boolean);
     await db.query(
       `DELETE FROM uploads WHERE id = ANY($1)
          AND NOT EXISTS (SELECT 1 FROM tournaments WHERE banner_id = uploads.id OR upi_qr_id = uploads.id)
          AND NOT EXISTS (SELECT 1 FROM tournament_registrations
                          WHERE aadhaar_id = uploads.id OR photo_id = uploads.id OR payment_proof_id = uploads.id OR company_id_card_id = uploads.id)
-         AND NOT EXISTS (SELECT 1 FROM tournament_teams WHERE payment_proof_id = uploads.id)`,
+         AND NOT EXISTS (SELECT 1 FROM tournament_teams WHERE payment_proof_id = uploads.id)
+         AND NOT EXISTS (SELECT 1 FROM auction_teams WHERE logo_id = uploads.id)`,
       [files],
     );
     const n = regs.rowCount ?? 0;

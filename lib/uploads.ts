@@ -2,10 +2,10 @@ import "server-only";
 import type { PoolClient } from "./db";
 import { MAX_FILE_BYTES, fileSizeLabel } from "./tournament-options";
 
-export type UploadKind = "tournament_banner" | "upi_qr" | "aadhaar" | "player_photo" | "payment_proof" | "company_id_card";
+export type UploadKind = "tournament_banner" | "upi_qr" | "aadhaar" | "player_photo" | "payment_proof" | "company_id_card" | "team_logo";
 
 // Files anyone may see. Aadhaar cards, company ID cards, player photos and payment screenshots are only served to signed-in staff.
-export const PUBLIC_UPLOAD_KINDS: UploadKind[] = ["tournament_banner", "upi_qr"];
+export const PUBLIC_UPLOAD_KINDS: UploadKind[] = ["tournament_banner", "upi_qr", "team_logo"];
 
 // Work out the real file type from its first bytes, so a renamed file can't pretend to be an image.
 function sniff(bytes: Buffer): string | null {

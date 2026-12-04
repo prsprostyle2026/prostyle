@@ -4,6 +4,7 @@ import { requireAnyUser, type SessionUser } from "./auth";
 import { query, type PoolClient } from "./db";
 import { isUuid } from "./documents";
 import { canSeeTournament } from "./tournament-users";
+import { uploadUrl } from "./uploads";
 
 // Player auctions for open tournaments. Staff, and organiser logins given the tournament, run them.
 
@@ -30,6 +31,7 @@ export type AuctionTeam = {
   name: string;
   ownerName: string;
   ownerPhone: string;
+  logoUrl: string | null;
   spent: number;
   squad: number; // players bought
   purseLeft: number;
@@ -96,8 +98,8 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
   const settings: AuctionSettings = { purse: t.purse, basePrice: t.base, increment: t.inc, minSquad: t.min, maxSquad: t.max };
 
   const teamRows = (
-    await db.query<{ id: string; name: string; ownerName: string; ownerPhone: string; spent: number; squad: number }>(
-      `SELECT a.id, a.name, a.owner_name AS "ownerName", a.owner_phone AS "ownerPhone",
+    await db.query<{ id: string; name: string; ownerName: string; ownerPhone: string; logoId: string | null; spent: number; squad: number }>(
+      `SELECT a.id, a.name, a.owner_name AS "ownerName", a.owner_phone AS "ownerPhone", a.logo_id AS "logoId",
               coalesce(sum(r.sold_price), 0)::int AS spent, count(r.id)::int AS squad
        FROM auction_teams a
        LEFT JOIN tournament_registrations r ON r.auction_team_id = a.id AND r.auction_status = 'sold'
@@ -106,8 +108,9 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
       [tournamentId],
     )
   ).rows;
-  const teams: AuctionTeam[] = teamRows.map((tm) => ({
+  const teams: AuctionTeam[] = teamRows.map(({ logoId, ...tm }) => ({
     ...tm,
+    logoUrl: uploadUrl(logoId),
     purseLeft: settings.purse - tm.spent,
     maxBid: maxBidFor(settings, tm.spent, tm.squad),
     full: tm.squad >= settings.maxSquad,

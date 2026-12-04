@@ -6,7 +6,8 @@ import { auctionUser, getAuctionState, type AuctionState } from "@/lib/auction";
 import { writeAudit } from "@/lib/audit";
 import { withTransaction, type PoolClient } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
-import { AUCTION_LIMITS, points } from "@/lib/tournament-options";
+import { AUCTION_LIMITS, IMAGE_TYPES, points } from "@/lib/tournament-options";
+import { readUpload, saveUpload } from "@/lib/uploads";
 
 export type AuctionResult = { error: string } | void;
 export type AuctionFormState = { error?: string; saved?: boolean } | undefined;
@@ -72,19 +73,26 @@ export async function saveAuctionTeam(tournamentId: string, teamId: string | nul
   if (name.length < 2) return { error: "Enter the team name." };
   if (ownerPhone && !isValidPhone(ownerPhone)) return { error: "Enter a valid 10-digit mobile number, or leave it blank." };
   if (teamId !== null && !isUuid(teamId)) return { error: "This team no longer exists." };
+  const logo = await readUpload(fd.get("logo"), "Team logo", IMAGE_TYPES);
+  if (logo.kind === "error") return { error: logo.error };
+  const removeLogo = fd.get("removeLogo") === "on";
 
   const r = await inAuction(tournamentId, async (db, s) => {
     const clash = s.teams.find((t) => t.id !== teamId && t.name.toLowerCase() === name.toLowerCase());
     if (clash) return `There's already a team called ${clash.name}.`;
+    const logoId = logo.kind === "file" ? await saveUpload(db, "team_logo", logo) : null;
+    const phone = ownerPhone ? phoneKey(ownerPhone) : "";
     if (teamId) {
-      const u = await db.query("UPDATE auction_teams SET name = $3, owner_name = $4, owner_phone = $5 WHERE id = $2 AND tournament_id = $1", [
-        tournamentId, teamId, name, ownerName, ownerPhone ? phoneKey(ownerPhone) : "",
-      ]);
-      if (!u.rowCount) return "This team no longer exists.";
+      const old = await db.query<{ logo_id: string | null }>("SELECT logo_id FROM auction_teams WHERE id = $1 AND tournament_id = $2 FOR UPDATE", [teamId, tournamentId]);
+      if (!old.rows[0]) return "This team no longer exists.";
+      const oldLogo = old.rows[0].logo_id;
+      const newLogo = logoId ?? (removeLogo ? null : oldLogo);
+      await db.query("UPDATE auction_teams SET name = $2, owner_name = $3, owner_phone = $4, logo_id = $5 WHERE id = $1", [teamId, name, ownerName, phone, newLogo]);
+      if (oldLogo && oldLogo !== newLogo) await db.query("DELETE FROM uploads WHERE id = $1", [oldLogo]);
     } else {
       if (s.teams.length >= AUCTION_LIMITS.maxTeams) return `An auction can have at most ${AUCTION_LIMITS.maxTeams} teams.`;
-      await db.query("INSERT INTO auction_teams (tournament_id, name, owner_name, owner_phone) VALUES ($1, $2, $3, $4)", [
-        tournamentId, name, ownerName, ownerPhone ? phoneKey(ownerPhone) : "",
+      await db.query("INSERT INTO auction_teams (tournament_id, name, owner_name, owner_phone, logo_id) VALUES ($1, $2, $3, $4, $5)", [
+        tournamentId, name, ownerName, phone, logoId,
       ]);
     }
   });
@@ -99,7 +107,8 @@ export async function deleteAuctionTeam(tournamentId: string, teamId: string): P
     if (team.squad > 0) return `${team.name} has bought players. Undo those sales first.`;
     if (s.bid?.teamId === teamId) return `${team.name} has the highest bid on the player on the block. Undo the bid first.`;
     await db.query("DELETE FROM auction_bids WHERE team_id = $1", [teamId]);
-    await db.query("DELETE FROM auction_teams WHERE id = $1", [teamId]);
+    const gone = await db.query<{ logo_id: string | null }>("DELETE FROM auction_teams WHERE id = $1 RETURNING logo_id", [teamId]);
+    if (gone.rows[0]?.logo_id) await db.query("DELETE FROM uploads WHERE id = $1", [gone.rows[0].logo_id]);
   });
 }
 
@@ -219,3 +228,53 @@ export async function undoResult(tournamentId: string, playerId: string): Promis
   });
 }
 
+
+// Correct a result after the hammer: move a sold player to another team, change the price, or
+// switch between sold and unsold. The purse and squad limits are checked as if the player
+// weren't in their current team.
+export async function editResult(
+  tournamentId: string,
+  playerId: string,
+  change: { status: "sold" | "unsold"; teamId?: string; price?: number },
+): Promise<AuctionResult> {
+  return inAuction(tournamentId, async (db, s, actor) => {
+    const player = s.players.find((p) => p.id === playerId);
+    if (!player || player.status === "available") return "This player hasn't been auctioned.";
+    if (s.currentId === playerId) return "This player is on the block. Finish the bidding first.";
+    const fromTeam = s.teams.find((t) => t.id === player.teamId);
+    const before = player.status === "sold" ? `sold to ${fromTeam?.name ?? "a team"} for ${points(player.price ?? 0)}` : "unsold";
+
+    if (change.status === "unsold") {
+      if (player.status === "unsold") return;
+      await db.query(
+        `UPDATE tournament_registrations SET auction_status = 'unsold', auction_team_id = NULL, sold_price = NULL, sold_at = now() WHERE id = $1`,
+        [playerId],
+      );
+    } else {
+      const team = s.teams.find((t) => t.id === change.teamId);
+      if (!team) return "Choose the team that bought the player.";
+      const price = change.price;
+      if (!Number.isInteger(price) || price! < 1 || price! > AUCTION_LIMITS.maxPoints) return "Enter the price in points.";
+      // The team's figures without this player, if they're already in it.
+      const same = player.status === "sold" && player.teamId === team.id;
+      const spent = team.spent - (same ? player.price ?? 0 : 0);
+      const squad = team.squad - (same ? 1 : 0);
+      if (squad >= s.settings.maxSquad) return `${team.name} already has ${s.settings.maxSquad} players, the most allowed.`;
+      const slotsAfter = Math.max(0, s.settings.minSquad - (squad + 1));
+      const max = s.settings.purse - spent - slotsAfter * s.settings.basePrice;
+      if (price! > max) return `${team.name} can pay at most ${points(Math.max(0, max))} for this player.`;
+      if (same && price === player.price) return;
+      await db.query(
+        `UPDATE tournament_registrations SET auction_status = 'sold', auction_team_id = $2, sold_price = $3,
+                sold_at = CASE WHEN auction_status = 'sold' THEN sold_at ELSE now() END WHERE id = $1`,
+        [playerId, team.id, price],
+      );
+    }
+    const t = s.teams.find((x) => x.id === change.teamId);
+    const after = change.status === "sold" ? `sold to ${t?.name} for ${points(change.price ?? 0)}` : "unsold";
+    await writeAudit(db, {
+      customerId: null, entity: "tournament", entityId: tournamentId, action: "updated",
+      summary: `Auction (${s.tournamentName}): ${player.name} changed from ${before} to ${after}`, actor,
+    });
+  });
+}
