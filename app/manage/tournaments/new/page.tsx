@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import StaffBar from "../../../components/StaffBar";
+import { PageTitle } from "../../../tournaments/ui";
 import TournamentForm from "../TournamentForm";
 
 export const metadata: Metadata = {
@@ -27,8 +28,12 @@ async function Content() {
         <Link href="/manage/tournaments" className="text-sm font-semibold text-foreground/60 hover:text-accent-ink">
           ← Tournaments
         </Link>
-        <h1 className="mt-2 text-2xl font-black uppercase italic tracking-tight">New tournament</h1>
-        <div className="mt-6 rounded-2xl border border-foreground/10 p-5 sm:p-6">
+        <div className="mt-3">
+          <PageTitle eyebrow="Events" title="New tournament">
+            Choose the format and the week it starts. You can add the exact date, poster and payment details later.
+          </PageTitle>
+        </div>
+        <div className="mt-6">
           <TournamentForm />
         </div>
       </main>

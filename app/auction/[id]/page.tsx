@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { getAuctionState, requireAuctionAccess } from "@/lib/auction";
 import { points } from "@/lib/tournament-options";
 import StaffBar from "../../components/StaffBar";
+import { PageTitle, btn } from "../../tournaments/ui";
 import AuctionConsole from "./AuctionConsole";
 import AuctionSetup from "./AuctionSetup";
 
@@ -37,31 +38,27 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
         <Link href={back} className="text-sm font-semibold text-foreground/60 hover:text-accent-ink">
           ← {s.tournamentName}
         </Link>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-black uppercase italic tracking-tight">Player auction</h1>
-            <p className="mt-1 text-sm text-foreground/60">
-              {s.teams.length} teams · purse {points(s.settings.purse)} each · base price {points(s.settings.basePrice)} · {sold.length} of{" "}
-              {s.players.length} players sold
-            </p>
-          </div>
-          {s.kind === "open" && (
-            <div className="flex flex-wrap gap-2">
-              <a
-                href={`/auction/${id}/screen`}
-                target="_blank"
-                rel="noopener"
-                className="rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-accent-foreground hover:bg-accent-hover"
-              >
-                Open big screen ↗
-              </a>
-              {sold.length > 0 && (
-                <a href={`/auction/${id}/export`} className="rounded-lg border border-foreground/15 px-4 py-2.5 text-sm font-semibold hover:bg-foreground/5">
-                  Download squads CSV
-                </a>
-              )}
-            </div>
-          )}
+        <div className="mt-3">
+          <PageTitle
+            eyebrow={s.tournamentName}
+            title="Player auction"
+            actions={
+              s.kind === "open" && (
+                <>
+                  {sold.length > 0 && (
+                    <a href={`/auction/${id}/export`} className={btn.outline}>
+                      Download squads CSV
+                    </a>
+                  )}
+                  <a href={`/auction/${id}/screen`} target="_blank" rel="noopener" className={btn.primary}>
+                    Open big screen ↗
+                  </a>
+                </>
+              )
+            }
+          >
+            {s.teams.length} teams · purse {points(s.settings.purse)} each · base price {points(s.settings.basePrice)} · {sold.length} of {s.players.length} players sold
+          </PageTitle>
         </div>
 
         {s.kind !== "open" ? (
@@ -70,7 +67,7 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
           </p>
         ) : (
           <>
-            <details open={s.teams.length < 2} className="mt-6 rounded-xl border border-foreground/10">
+            <details open={s.teams.length < 2} className="mt-6 rounded-2xl border border-foreground/10 shadow-sm">
               <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold">
                 Auction setup: purse, base price and teams ({s.teams.length})
               </summary>

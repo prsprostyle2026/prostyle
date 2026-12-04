@@ -405,3 +405,12 @@ CREATE INDEX IF NOT EXISTS auction_bids_player_idx ON auction_bids (registration
 -- The latest sale or unsold call, for the big screen's SOLD / UNSOLD banner.
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_last_result_id uuid REFERENCES tournament_registrations(id) ON DELETE SET NULL;
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_updated_at timestamptz;
+
+-- When the exact start date isn't fixed yet, a tournament starts in a week of a month
+-- ("2nd week of Jan 2027"). Every tournament has the month and week; the exact date is optional
+-- and, when given, the month and week are worked out from it.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS start_month date;   -- first day of the month
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS start_week  int CHECK (start_week BETWEEN 1 AND 4);
+UPDATE tournaments SET start_month = date_trunc('month', starts_on)::date, start_week = least(4, (extract(day FROM starts_on)::int + 6) / 7)
+  WHERE start_month IS NULL AND starts_on IS NOT NULL;
+ALTER TABLE tournaments ALTER COLUMN starts_on DROP NOT NULL;

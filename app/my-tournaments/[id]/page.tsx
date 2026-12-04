@@ -3,15 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireTournamentUser } from "@/lib/auth";
-import { rupees } from "@/lib/format";
 import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, REG_STATUSES, REG_STATUS_LABELS, type RegStatus } from "@/lib/tournament-options";
 import { canSeeTournament, getAllowedTournamentIds } from "@/lib/tournament-users";
-import { dateRange, feeUnit, getRegistrations, getTeams, getTournament } from "@/lib/tournaments";
+import { getRegistrations, getTeams, getTournament } from "@/lib/tournaments";
 import RegistrationCard from "../../components/RegistrationCard";
 import TeamCard from "../../components/TeamCard";
 import StaffBar from "../../components/StaffBar";
 import StatTiles from "../../components/StatTiles";
-import StatusBadge from "../../tournaments/StatusBadge";
+import TournamentHeader from "../../manage/tournaments/TournamentHeader";
+import { Icon, btn } from "../../tournaments/ui";
 
 export const metadata: Metadata = {
   title: "Registered players: Prostyle Sports Wear",
@@ -69,26 +69,17 @@ async function Content({ params, searchParams }: {
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
         {allowed.length > 1 && (
           <Link href="/my-tournaments" className="text-sm font-semibold text-foreground/60 hover:text-accent-ink">
-            ← My tournaments
+            ← All my tournaments
           </Link>
         )}
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-black uppercase italic tracking-tight">{t.name}</h1>
-            <p className="mt-1 text-sm text-foreground/60">
-              {dateRange(t.startsOn, t.endsOn)}
-              {t.venue && ` · ${t.venue}`} · {corporate && "Corporate · "}{t.entryFee > 0 ? `${rupees(t.entryFee)} per ${feeUnit(t)}` : "Free entry"}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge t={t} />
-            {t.published && (
-              <Link href={`/tournaments/${t.id}`} className="rounded-lg border border-foreground/15 px-3 py-1.5 text-sm font-semibold hover:bg-foreground/5">
-                Public page
-              </Link>
-            )}
-          </div>
-        </div>
+        <TournamentHeader t={t}>
+          {t.published && <Link href={`/tournaments/${t.id}`} className={btn.onDark}>Public page</Link>}
+          {!corporate && (
+            <Link href={`/auction/${t.id}`} className={btn.primary}>
+              <Icon name="gavel" className="h-4 w-4" /> Player auction
+            </Link>
+          )}
+        </TournamentHeader>
 
         <StatTiles
           tiles={corporate ? [
@@ -106,11 +97,6 @@ async function Content({ params, searchParams }: {
 
         <div className="mt-8 flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-bold">{corporate ? "Registered teams" : "Registered players"}</h2>
-          {regs.length > 0 && !corporate && (
-            <Link href={`/auction/${t.id}`} className="ml-auto rounded-lg bg-accent px-3 py-1.5 text-sm font-bold text-accent-foreground hover:bg-accent-hover">
-              Player auction
-            </Link>
-          )}
           {regs.length > 0 && (
             <a href={`/my-tournaments/${t.id}/export`} className="rounded-lg border border-foreground/15 px-3 py-1.5 text-sm font-semibold hover:bg-foreground/5">
               Download CSV

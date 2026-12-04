@@ -3,9 +3,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import { rupees } from "@/lib/format";
-import { dateRange, getTournaments } from "@/lib/tournaments";
+import { feeUnit, getTournaments, whenLabel } from "@/lib/tournaments";
 import StaffBar from "../../components/StaffBar";
+import StatTiles from "../../components/StatTiles";
 import StatusBadge from "../../tournaments/StatusBadge";
+import { Icon, PageTitle, btn } from "../../tournaments/ui";
 
 export const metadata: Metadata = {
   title: "Tournaments: Prostyle Sports Wear",
@@ -25,23 +27,26 @@ async function Content({ searchParams }: { searchParams: PageProps<"/manage/tour
   const sp = await searchParams;
   const tournaments = await getTournaments({ includeHidden: true });
 
+  const live = tournaments.filter((t) => !t.finished);
+  const open = tournaments.filter((t) => t.canRegister).length;
+  const players = tournaments.reduce((n, t) => n + t.registered, 0);
+
   return (
     <>
       <StaffBar user={user} />
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-black uppercase italic tracking-tight">Tournaments</h1>
-            <p className="mt-1 text-sm text-foreground/60">
-              Create tournaments for the public{" "}
-              <Link href="/tournaments" className="font-semibold text-accent-ink hover:underline">Our tournaments</Link>{" "}
-              page and check player registrations.
-            </p>
-          </div>
-          <Link href="/manage/tournaments/new" className="rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-accent-foreground hover:bg-accent-hover">
-            + New tournament
-          </Link>
-        </div>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+        <PageTitle
+          eyebrow="Events"
+          title="Tournaments"
+          actions={
+            <>
+              <Link href="/tournaments" className={btn.outline}>Public page</Link>
+              <Link href="/manage/tournaments/new" className={btn.primary}>+ New tournament</Link>
+            </>
+          }
+        >
+          Create tournaments, check registrations and run player auctions.
+        </PageTitle>
 
         {sp.deleted === "1" && (
           <p role="status" className="mt-4 rounded-xl border border-green-600/30 bg-green-600/10 p-3 text-sm font-semibold">
@@ -49,50 +54,61 @@ async function Content({ searchParams }: { searchParams: PageProps<"/manage/tour
           </p>
         )}
 
+        <StatTiles
+          tiles={[
+            { label: "Upcoming", value: live.length },
+            { label: "Taking registrations", value: open, strong: open > 0 },
+            { label: "Players registered", value: players },
+            { label: "Completed", value: tournaments.length - live.length },
+          ]}
+        />
+
         {tournaments.length === 0 ? (
-          <p className="mt-6 rounded-xl border border-foreground/10 px-4 py-10 text-center text-sm text-foreground/60">
-            No tournaments yet. Create the first one.
-          </p>
+          <div className="mt-6 rounded-2xl border border-dashed border-foreground/20 px-4 py-14 text-center">
+            <Icon name="trophy" className="mx-auto h-10 w-10 text-accent-ink" />
+            <p className="mt-3 font-bold">No tournaments yet</p>
+            <p className="mt-1 text-sm text-foreground/60">Create the first one to open registrations.</p>
+          </div>
         ) : (
-          <ul className="mt-6 divide-y divide-foreground/10 rounded-xl border border-foreground/10">
+          <ul className="mt-6 space-y-3">
             {tournaments.map((t) => (
-              <li key={t.id} className="flex items-center hover:bg-foreground/3">
-                <Link href={`/manage/tournaments/${t.id}`} className="flex min-w-0 flex-1 items-center gap-4 py-3 pl-4">
-                  <div className="h-14 w-24 shrink-0 overflow-hidden rounded-md bg-neutral-900">
-                    {t.bannerUrl && (
+              <li key={t.id} className={`group flex flex-col overflow-hidden rounded-2xl border border-foreground/10 bg-background shadow-sm transition hover:border-accent/50 hover:shadow-md sm:flex-row ${t.finished ? "opacity-75" : ""}`}>
+                <Link href={`/manage/tournaments/${t.id}`} className="flex min-w-0 flex-1 items-center gap-4 p-3">
+                  <div className="h-20 w-32 shrink-0 overflow-hidden rounded-xl bg-neutral-900">
+                    {t.bannerUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element -- uploaded banner
                       <img src={t.bannerUrl} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-gold-light"><Icon name="trophy" className="h-7 w-7" /></div>
                     )}
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold">
-                      {t.name}
-                      {!t.published && <span className="ml-2 rounded bg-danger/10 px-1.5 py-0.5 text-xs font-semibold text-danger">Disabled</span>}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p className="truncate text-base font-bold group-hover:text-accent-ink">{t.name}</p>
+                    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground/65">
+                      <span className="flex items-center gap-1.5"><Icon name="calendar" className="h-4 w-4" />{whenLabel(t)}</span>
+                      {t.venue && <span className="flex items-center gap-1.5"><Icon name="pin" className="h-4 w-4" />{t.venue}</span>}
+                      <span className="flex items-center gap-1.5"><Icon name="ticket" className="h-4 w-4" />{t.entryFee > 0 ? `${rupees(t.entryFee)} / ${feeUnit(t)}` : "Free"}</span>
                     </p>
-                    <p className="text-sm text-foreground/60">
-                      {dateRange(t.startsOn, t.endsOn)}
-                      {t.venue && ` · ${t.venue}`} · {t.entryFee > 0 ? rupees(t.entryFee) : "Free"}
-                      {t.kind === "corporate" && <span className="ml-2 rounded bg-gold-soft px-1.5 py-0.5 text-xs font-semibold text-gold-dark">Corporate · {t.teams} teams</span>}
-                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <StatusBadge t={t} />
+                      <span className="rounded-full bg-foreground/5 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-foreground/70">
+                        {t.kind === "corporate" ? "Corporate" : "Auction league"}
+                      </span>
+                      {!t.published && <span className="rounded-full bg-danger/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-danger">Hidden</span>}
+                    </div>
                   </div>
-                  <div className="hidden text-right sm:block">
-                    <StatusBadge t={t} />
-                  </div>
                 </Link>
-                <Link
-                  href={`/manage/tournaments/${t.id}?edit=1#edit`}
-                  className="hidden shrink-0 rounded-lg border border-foreground/15 px-3 py-2 text-sm font-semibold hover:bg-foreground/5 sm:block"
-                >
-                  Edit
-                </Link>
-                <Link
-                  href={`/manage/tournaments/${t.id}/players`}
-                  title="See the list of registered players"
-                  className="mx-3 shrink-0 rounded-lg border border-foreground/15 px-3 py-2 text-center text-sm font-semibold hover:border-accent hover:bg-accent/10"
-                >
-                  <span className="block text-lg font-black leading-none tabular-nums">{t.registered}</span>
-                  <span className="text-xs text-foreground/60">players</span>
-                </Link>
+                <div className="flex shrink-0 items-stretch gap-2 border-t border-foreground/10 p-3 sm:border-l sm:border-t-0">
+                  <Link
+                    href={`/manage/tournaments/${t.id}/players`}
+                    title="See the list of registered players"
+                    className="flex min-w-20 flex-col items-center justify-center rounded-xl bg-foreground/[0.04] px-3 py-2 text-center hover:bg-accent/15"
+                  >
+                    <span className="text-xl font-black leading-none tabular-nums">{t.kind === "corporate" ? t.teams : t.registered}</span>
+                    <span className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-foreground/60">{t.kind === "corporate" ? "teams" : "players"}</span>
+                  </Link>
+                  <Link href={`/manage/tournaments/${t.id}?edit=1#edit`} className={`${btn.outline} flex-1 sm:flex-none`}>Edit</Link>
+                </div>
               </li>
             ))}
           </ul>

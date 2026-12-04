@@ -5,7 +5,7 @@ import { withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
 import {
   AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, IMAGE_TYPES, JERSEY_SIZES, LIMITS, PAYMENT_PROOF_TYPES, PLAYER_ROLES, PROFILE_LIMITS,
-  TEAM_LIMITS, TEAM_SIZE, teamField,
+  TEAM_LIMITS, TEAM_SIZE, startSql, teamField,
 } from "@/lib/tournament-options";
 import { type CheckedFile, readUpload, saveUpload } from "@/lib/uploads";
 
@@ -71,7 +71,7 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
     return await withTransaction(async (db) => {
       const { rows } = await db.query<{ name: string; entry_fee: string; can_register: boolean; jersey_enabled: boolean; kind: string }>(
         `SELECT name, entry_fee, jersey_enabled, kind,
-                (registration_open AND published AND coalesce(register_by, starts_on) >= (now() AT TIME ZONE 'Asia/Kolkata')::date) AS can_register
+                (registration_open AND published AND coalesce(register_by, ${startSql("tournaments")}) >= (now() AT TIME ZONE 'Asia/Kolkata')::date) AS can_register
          FROM tournaments WHERE id = $1 FOR SHARE`,
         [tournamentId],
       );
@@ -224,7 +224,7 @@ export async function registerTeam(tournamentId: string, _prev: TeamRegisterStat
         name: string; entry_fee: string; can_register: boolean; jersey_enabled: boolean; kind: string; min: number; max: number;
       }>(
         `SELECT name, entry_fee, jersey_enabled, kind, team_min_players AS min, team_max_players AS max,
-                (registration_open AND published AND coalesce(register_by, starts_on) >= (now() AT TIME ZONE 'Asia/Kolkata')::date) AS can_register
+                (registration_open AND published AND coalesce(register_by, ${startSql("tournaments")}) >= (now() AT TIME ZONE 'Asia/Kolkata')::date) AS can_register
          FROM tournaments WHERE id = $1 FOR SHARE`,
         [tournamentId],
       );

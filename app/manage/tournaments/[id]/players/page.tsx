@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, REG_STATUS_LABELS, REG_STATUSES, type RegStatus } from "@/lib/tournament-options";
-import { dateRange, getRegistrations, getTournament, type Registration } from "@/lib/tournaments";
+import { whenLabel, getRegistrations, getTournament, type Registration } from "@/lib/tournaments";
 import PrintButton from "../../../../components/PrintButton";
+import { PageTitle, btn } from "../../../../tournaments/ui";
 import StaffBar from "../../../../components/StaffBar";
 
 export const metadata: Metadata = {
@@ -80,22 +81,24 @@ async function Content({ params, searchParams }: {
             ← {t.name}
           </Link>
         </div>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-black uppercase italic tracking-tight">Players: {t.name}</h1>
-            <p className="mt-1 text-sm text-foreground/60">
-              {dateRange(t.startsOn, t.endsOn)}
-              {t.venue && ` · ${t.venue}`} · {filterLabel}: <span className="font-semibold text-foreground">{players.length}</span>
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 print:hidden">
-            {regs.length > 0 && (
-              <a href={`/manage/tournaments/${t.id}/export`} className="rounded-lg border border-foreground/15 px-4 py-2.5 text-sm font-semibold hover:bg-foreground/5">
-                Download CSV
-              </a>
-            )}
-            <PrintButton fileName={`${t.name} players`} label="Print list" />
-          </div>
+        <div className="mt-3">
+          <PageTitle
+            eyebrow={t.name}
+            title="Player list"
+            actions={
+              <div className="flex flex-wrap gap-2 print:hidden">
+                {regs.length > 0 && (
+                  <a href={`/manage/tournaments/${t.id}/export`} className={btn.outline}>
+                    Download CSV
+                  </a>
+                )}
+                <PrintButton fileName={`${t.name} players`} label="Print list" />
+              </div>
+            }
+          >
+            {whenLabel(t)}
+            {t.venue && ` · ${t.venue}`} · {filterLabel}: <span className="font-semibold text-foreground">{players.length}</span>
+          </PageTitle>
         </div>
 
         {/* Filters */}

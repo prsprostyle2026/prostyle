@@ -3,19 +3,16 @@
 import Link from "next/link";
 import { startTransition, useActionState, useRef, useState } from "react";
 import { shrinkFormImages } from "@/app/components/shrinkImage";
-import { rupees } from "@/lib/format";
 import {
   AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, IMAGE_TYPES, JERSEY_SIZES, LIMITS, MAX_FILE_BYTES, MAX_TEAM_UPLOAD_BYTES, PAYMENT_PROOF_TYPES,
   PLAYER_ROLES, PROFILE_LIMITS, TEAM_FILE_FIELDS, TEAM_LIMITS, fileSizeLabel, teamField,
 } from "@/lib/tournament-options";
 import { registerTeam, type TeamRegisterState } from "../actions";
+import { Icon, Step } from "../ui";
+import { Field, PaymentPanel, SubmitBar, SuccessCard, fileCls, inputCls } from "./FormParts";
 
-const inputCls =
-  "w-full rounded-md border border-foreground/15 bg-background px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30";
 // File pickers on some phones filter by extension, so list both the types and the extensions.
 const DOC_ACCEPT = [...AADHAAR_TYPES, ".jpg", ".jpeg", ".png", ".webp", ".pdf"].join(",");
-const fileCls =
-  "block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-accent/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-accent-ink hover:file:bg-accent/25";
 
 // A company registers its whole team for a corporate tournament. The fee is per team.
 export default function TeamRegisterForm({
@@ -50,21 +47,19 @@ export default function TeamRegisterForm({
 
   if (state?.ok) {
     return (
-      <div role="status" className="rounded-2xl border border-accent/40 bg-background p-6">
-        <p className="text-lg font-bold">Team {state.team} is registered!</p>
-        <p className="mt-2 text-sm text-foreground/70">
-          We&apos;ve received {state.players} players{state.tournament ? ` for ${state.tournament}` : ""}.{" "}
-          {entryFee > 0 ? "We'll check the payment and documents and confirm with the contact person by phone or WhatsApp." : "We'll confirm with the contact person by phone or WhatsApp."}
-        </p>
-      </div>
+      <SuccessCard title={`Team ${state.team} is registered!`}>
+        We&apos;ve received {state.players} players{state.tournament ? ` for ${state.tournament}` : ""}.{" "}
+        {entryFee > 0
+          ? "We'll check the payment and documents and confirm with the contact person by phone or WhatsApp."
+          : "We'll confirm with the contact person by phone or WhatsApp."}
+      </SuccessCard>
     );
   }
 
   const v = state?.ok === false ? state.values : undefined;
-  const upiLink = upiId
-    ? `upi://pay?${new URLSearchParams({ pa: upiId, pn: "Prostyle Sports Wear", am: entryFee.toFixed(2), cu: "INR", tn: tournamentName.slice(0, 50) })}`
-    : null;
+  const paid = entryFee > 0;
   const busy = pending || preparing;
+  let n = 0;
 
   function checkFile(input: HTMLInputElement | null, allowed: readonly string[], label: string) {
     const f = input?.files?.[0];
@@ -76,7 +71,7 @@ export default function TeamRegisterForm({
 
   async function submit(form: HTMLFormElement) {
     const el = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
-    let err = entryFee > 0 ? checkFile(el("paymentProof"), PAYMENT_PROOF_TYPES, "Payment screenshot") : "";
+    let err = paid ? checkFile(el("paymentProof"), PAYMENT_PROOF_TYPES, "Payment screenshot") : "";
     for (let i = 0; i < rows.length && !err; i++) {
       const who = `Player ${i + 1}`;
       err =
@@ -115,38 +110,16 @@ export default function TeamRegisterForm({
         e.preventDefault();
         void submit(e.currentTarget);
       }}
-      className="space-y-5 rounded-2xl border border-foreground/10 bg-background p-5 sm:p-6"
+      className="space-y-4"
     >
-      {entryFee > 0 && (
-        <div className="rounded-xl border border-gold/50 bg-gold-soft p-4 text-neutral-900">
-          <p className="text-sm font-bold uppercase tracking-wider text-gold-dark">Step 1: Pay the entry fee</p>
-          <p className="mt-1 text-2xl font-black">{rupees(entryFee)} <span className="text-sm font-semibold text-neutral-600">per team</span></p>
-          <div className="mt-3 flex flex-wrap items-center gap-4">
-            {upiQrUrl && (
-              // eslint-disable-next-line @next/next/no-img-element -- uploaded QR served from /files
-              <img src={upiQrUrl} alt="UPI QR code for payment" className="h-44 w-44 rounded-lg border border-neutral-300 bg-white object-contain p-1" />
-            )}
-            <div className="space-y-2 text-sm">
-              <p>Scan the QR code with any UPI app (GPay, PhonePe, Paytm) and pay {rupees(entryFee)} for the team.</p>
-              {upiId && (
-                <p>
-                  UPI ID: <span className="select-all font-mono font-bold">{upiId}</span>
-                </p>
-              )}
-              {upiLink && (
-                <a href={upiLink} className="inline-block rounded-md bg-neutral-900 px-4 py-2 text-sm font-bold text-white sm:hidden">
-                  Pay with a UPI app
-                </a>
-              )}
-              <p className="text-neutral-600">Take a screenshot of the payment; you&apos;ll upload it below. Note the UPI transaction ID (UTR) too if you can.</p>
-            </div>
-          </div>
-        </div>
+      {paid && (
+        <Step n={++n} title="Pay the team entry fee" tone="gold">
+          <PaymentPanel entryFee={entryFee} unit="team" upiId={upiId} upiQrUrl={upiQrUrl} tournamentName={tournamentName} />
+        </Step>
       )}
 
-      <fieldset>
-        <legend className="mb-3 text-sm font-bold uppercase tracking-wider text-accent-ink">{entryFee > 0 ? "Step 2: " : ""}Team details</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Step n={++n} title="Team details" hint={paid ? "And proof of the payment you just made." : "Who we contact about this team."}>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Company name" required>
             <input name="companyName" required minLength={2} maxLength={TEAM_LIMITS.companyName} autoComplete="organization" defaultValue={v?.companyName} className={inputCls} />
           </Field>
@@ -159,41 +132,41 @@ export default function TeamRegisterForm({
           <Field label="Contact mobile number" required>
             <input name="contactPhone" type="tel" required inputMode="tel" maxLength={20} autoComplete="tel" placeholder="10-digit mobile" defaultValue={v?.contactPhone} className={inputCls} />
           </Field>
-          <Field label="Contact email">
+          <Field label="Contact email" hint="Optional">
             <input name="contactEmail" type="email" maxLength={LIMITS.email} autoComplete="email" defaultValue={v?.contactEmail} className={inputCls} />
           </Field>
-          {entryFee > 0 && (
-            <Field label="UPI transaction ID (UTR)">
+          {paid && (
+            <Field label="UPI transaction ID (UTR)" hint="Optional">
               <input name="paymentRef" minLength={6} maxLength={LIMITS.paymentRef} autoComplete="off" placeholder="e.g. 412345678901" defaultValue={v?.paymentRef} className={inputCls} />
             </Field>
           )}
-          {entryFee > 0 && (
+          {paid && (
             <div className="sm:col-span-2">
               <Field label="Payment screenshot" required>
                 <input name="paymentProof" type="file" required accept={DOC_ACCEPT} className={fileCls} />
               </Field>
-              <p className="mt-1 text-xs text-foreground/60">
-                The success screen from GPay, PhonePe, Paytm or your bank app showing {rupees(entryFee)} paid. Photo or PDF.
-              </p>
+              <p className="mt-1.5 text-xs text-foreground/60">The success screen from your UPI or bank app. Photo or PDF.</p>
             </div>
           )}
         </div>
-      </fieldset>
+      </Step>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-bold uppercase tracking-wider text-accent-ink">
-          {entryFee > 0 ? "Step 3: " : ""}Players ({rows.length})
-        </legend>
-        <p className="text-xs text-foreground/60">
-          {minPlayers === maxPlayers ? `Add exactly ${minPlayers} players.` : `Add ${minPlayers} to ${maxPlayers} players.`} Every player needs their Aadhaar
-          card, company ID card and a face photo (photo or PDF, up to {fileSizeLabel(MAX_FILE_BYTES)} each).
-          {jerseyEnabled && (
-            <>
-              {" "}
-              <Link href="/size-guide" target="_blank" className="font-semibold text-accent-ink hover:underline">Size chart</Link> for jersey sizes.
-            </>
-          )}
-        </p>
+      <Step
+        n={++n}
+        title={`Players (${rows.length})`}
+        hint={
+          <>
+            {minPlayers === maxPlayers ? `Exactly ${minPlayers} players.` : `${minPlayers} to ${maxPlayers} players.`} Each needs an Aadhaar card, company ID card and
+            face photo (photo or PDF, up to {fileSizeLabel(MAX_FILE_BYTES)} each).
+            {jerseyEnabled && (
+              <>
+                {" "}
+                <Link href="/size-guide" target="_blank" className="font-semibold text-accent-ink hover:underline">Size chart</Link>.
+              </>
+            )}
+          </>
+        }
+      >
         <input type="hidden" name="players" value={rows.length} />
         <input type="hidden" name="captain" value={captain === null ? "" : rows.indexOf(captain)} />
         <ol className="space-y-3">
@@ -220,36 +193,24 @@ export default function TeamRegisterForm({
           <button
             type="button"
             onClick={() => setRows((r) => [...r, nextKey.current++])}
-            className="w-full rounded-lg border-2 border-dashed border-foreground/20 px-4 py-3 text-sm font-bold text-accent-ink hover:border-accent hover:bg-accent/5"
+            className="mt-3 w-full rounded-xl border-2 border-dashed border-foreground/20 px-4 py-3 text-sm font-bold text-accent-ink transition hover:border-accent hover:bg-accent/5"
           >
             + Add player {rows.length + 1}
           </button>
         )}
-      </fieldset>
-
-      <label className="flex items-start gap-2 text-sm">
-        <input name="consent" type="checkbox" required className="mt-0.5 h-4 w-4 accent-accent" />
-        <span>
-          I confirm these details are correct, every player is an employee of this company, and I agree to share their Aadhaar and company ID
-          cards for verification. Documents are seen only by our staff.
-        </span>
-      </label>
+      </Step>
 
       {/* Honeypot: hidden from people, filled in by bots. */}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
 
-      {(fileError || state?.ok === false) && (
-        <p role="alert" className="text-sm font-medium text-danger">{fileError || (state?.ok === false && state.error)}</p>
-      )}
-
-      <button
-        type="submit"
-        disabled={busy}
-        className="w-full rounded-md bg-accent px-6 py-3 text-sm font-bold uppercase tracking-wider text-accent-foreground hover:bg-accent-hover disabled:opacity-60 sm:w-auto"
-      >
-        {preparing ? "Preparing photos…" : pending ? "Uploading team…" : "Register team"}
-      </button>
-      {pending && <p className="text-xs text-foreground/60">Uploading every player&apos;s documents can take a minute. Please keep this page open.</p>}
+      <SubmitBar
+        consent="I confirm these details are correct, every player is an employee of this company, and I agree to share their Aadhaar and company ID cards for verification."
+        error={fileError || (state?.ok === false && state.error)}
+        busy={busy}
+        label="Register team"
+        busyLabel={preparing ? "Preparing photos…" : "Uploading team…"}
+        note={pending && <p className="text-center text-xs text-foreground/60">Uploading every player&apos;s documents can take a minute. Please keep this page open.</p>}
+      />
     </form>
   );
 }
@@ -266,9 +227,13 @@ function PlayerBlock({ i, v, jerseyEnabled, isCaptain, onCaptain, onRemove }: {
   const name = (k: string) => teamField(i, k);
   const val = (k: string) => v?.[teamField(i, k)];
   return (
-    <li className={`rounded-xl border p-4 ${isCaptain ? "border-accent bg-accent/5" : "border-foreground/10"}`}>
+    <li className={`rounded-xl border p-4 transition ${isCaptain ? "border-accent bg-accent/5 ring-1 ring-accent" : "border-foreground/10 bg-foreground/[0.015]"}`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="font-bold">Player {i + 1}</p>
+        <p className="flex items-center gap-2 font-bold">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-foreground/10 text-xs">{i + 1}</span>
+          Player {i + 1}
+          {isCaptain && <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-accent-foreground">Captain</span>}
+        </p>
         <div className="flex items-center gap-3">
           <label className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold">
             <input type="radio" name="captainPick" checked={isCaptain} onChange={onCaptain} className="h-4 w-4 accent-accent" />
@@ -327,6 +292,8 @@ function PlayerBlock({ i, v, jerseyEnabled, isCaptain, onCaptain, onRemove }: {
             </div>
           </>
         )}
+      </div>
+      <div className="mt-4 grid gap-3 border-t border-foreground/10 pt-4 sm:grid-cols-3">
         <Field label="Aadhaar card" required>
           <input name={name("aadhaar")} type="file" required accept={DOC_ACCEPT} className={fileCls} />
         </Field>
@@ -334,10 +301,14 @@ function PlayerBlock({ i, v, jerseyEnabled, isCaptain, onCaptain, onRemove }: {
           <input name={name("idCard")} type="file" required accept={DOC_ACCEPT} className={fileCls} />
         </Field>
         <Field label="Player photo" required>
-          <div className="flex items-center gap-3">
-            {photoPreview && (
+          <div className="flex items-center gap-2">
+            {photoPreview ? (
               // eslint-disable-next-line @next/next/no-img-element -- local preview of the chosen file
-              <img src={photoPreview} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-accent/40" />
+              <img src={photoPreview} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-accent/40" />
+            ) : (
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground/5 text-foreground/40">
+                <Icon name="users" className="h-5 w-5" />
+              </span>
             )}
             <input
               name={name("photo")}
@@ -357,17 +328,5 @@ function PlayerBlock({ i, v, jerseyEnabled, isCaptain, onCaptain, onRemove }: {
         </Field>
       </div>
     </li>
-  );
-}
-
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-  return (
-    <label className="block space-y-1">
-      <span className="text-xs font-medium text-foreground/70">
-        {label}
-        {required && <span className="text-danger"> *</span>}
-      </span>
-      {children}
-    </label>
   );
 }

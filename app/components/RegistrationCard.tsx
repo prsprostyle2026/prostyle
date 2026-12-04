@@ -9,7 +9,7 @@ import type { Registration } from "@/lib/tournaments";
 export default function RegistrationCard({ r, n, inTeam = false, children }: { r: Registration; n: number; inTeam?: boolean; children?: ReactNode }) {
   const badge = { pending: "bg-accent text-accent-foreground", confirmed: "bg-green-600 text-white", rejected: "bg-foreground/10 text-foreground/70" }[r.status];
   return (
-    <li className="rounded-xl border border-foreground/10 p-4">
+    <li className="rounded-2xl border border-foreground/10 bg-background p-4 shadow-sm">
       <div className="flex flex-wrap items-start gap-4">
         <a href={r.photoUrl} target="_blank" rel="noopener noreferrer" className="shrink-0" title="Open photo">
           {/* eslint-disable-next-line @next/next/no-img-element -- private uploaded photo */}

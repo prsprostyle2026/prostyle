@@ -86,3 +86,13 @@ export const TEAM_FILE_FIELDS = ["aadhaar", "idCard", "photo"] as const;
 // ---- Player auctions (open tournaments). Purses and bids are in points. ----
 export const points = (n: number) => `${n.toLocaleString("en-IN")} pts`;
 export const AUCTION_LIMITS = { teamName: 60, ownerName: 100, maxPoints: 10_000_000, maxTeams: 30 };
+
+// ---- Start: an exact date, or a week of a month when the date isn't fixed yet ----
+export const START_WEEKS = [1, 2, 3, 4] as const;
+export const weekLabel = (w: number) => `${["1st", "2nd", "3rd", "4th"][w - 1] ?? `${w}th`} week`;
+// SQL for a tournament's first day: the exact date, else the first day of its week.
+export const startSql = (t: string) => `coalesce(${t}.starts_on, ${t}.start_month + (${t}.start_week - 1) * 7)`;
+// Its last day: the end date, else the exact start, else the last day of its week.
+export const endSql = (t: string) => `coalesce(${t}.ends_on, ${t}.starts_on, ${t}.start_month + (${t}.start_week - 1) * 7 + 6)`;
+// Week of the month a day falls in (days 22 onwards count as the 4th week).
+export const weekOfMonth = (day: number) => Math.min(4, Math.ceil(day / 7));

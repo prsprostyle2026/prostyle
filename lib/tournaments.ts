@@ -1,7 +1,7 @@
 import "server-only";
 import { query } from "./db";
 import { isUuid } from "./documents";
-import type { RegStatus, TournamentKind } from "./tournament-options";
+import { endSql, startSql, weekLabel, type RegStatus, type TournamentKind } from "./tournament-options";
 import { uploadUrl } from "./uploads";
 
 const IST = (col: string) => `to_char(${col} AT TIME ZONE 'Asia/Kolkata', 'DD Mon YYYY, HH12:MI AM')`;
@@ -12,7 +12,10 @@ export type Tournament = {
   name: string;
   description: string;
   venue: string;
-  startsOn: string; // yyyy-mm-dd
+  startsOn: string | null; // yyyy-mm-dd; null while only the week is known
+  startMonth: string; // yyyy-mm
+  startWeek: number; // 1 to 4
+  firstDay: string; // yyyy-mm-dd: the exact start, else the first day of its week
   endsOn: string | null;
   registerBy: string | null;
   entryFee: number;
@@ -33,11 +36,12 @@ export type Tournament = {
 
 const COLUMNS = `t.id, t.name, t.description, t.venue,
   to_char(t.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(t.ends_on, 'YYYY-MM-DD') AS "endsOn",
+  to_char(t.start_month, 'YYYY-MM') AS "startMonth", t.start_week AS "startWeek", to_char(${startSql("t")}, 'YYYY-MM-DD') AS "firstDay",
   to_char(t.register_by, 'YYYY-MM-DD') AS "registerBy", t.entry_fee::float8 AS "entryFee", t.upi_id AS "upiId",
   t.banner_id AS "bannerId", t.upi_qr_id AS "upiQrId", t.registration_open AS "registrationOpen", t.published, t.jersey_enabled AS "jerseyEnabled",
   t.kind, t.team_min_players AS "teamMinPlayers", t.team_max_players AS "teamMaxPlayers",
-  (t.registration_open AND t.published AND coalesce(t.register_by, t.starts_on) >= ${TODAY_IST}) AS "canRegister",
-  (coalesce(t.ends_on, t.starts_on) < ${TODAY_IST}) AS finished,
+  (t.registration_open AND t.published AND coalesce(t.register_by, ${startSql("t")}) >= ${TODAY_IST}) AS "canRegister",
+  (${endSql("t")} < ${TODAY_IST}) AS finished,
   (SELECT count(*)::int FROM tournament_registrations r WHERE r.tournament_id = t.id AND r.status <> 'rejected') AS registered,
   (SELECT count(*)::int FROM tournament_teams tt WHERE tt.tournament_id = t.id AND tt.status <> 'rejected') AS teams`;
 
@@ -45,9 +49,9 @@ type Row = Omit<Tournament, "bannerUrl" | "upiQrUrl"> & { bannerId: string | nul
 const toTournament = ({ bannerId, upiQrId, ...t }: Row): Tournament => ({ ...t, bannerUrl: uploadUrl(bannerId), upiQrUrl: uploadUrl(upiQrId) });
 
 // Upcoming first (soonest at the top), then past ones (most recent first).
-const ORDER = `ORDER BY (coalesce(t.ends_on, t.starts_on) < ${TODAY_IST}),
-  CASE WHEN coalesce(t.ends_on, t.starts_on) >= ${TODAY_IST} THEN t.starts_on END ASC,
-  t.starts_on DESC`;
+const ORDER = `ORDER BY (${endSql("t")} < ${TODAY_IST}),
+  CASE WHEN ${endSql("t")} >= ${TODAY_IST} THEN ${startSql("t")} END ASC,
+  ${startSql("t")} DESC`;
 
 export async function getTournaments({ includeHidden = false } = {}): Promise<Tournament[]> {
   const { rows } = await query<Row>(`SELECT ${COLUMNS} FROM tournaments t ${includeHidden ? "" : "WHERE t.published"} ${ORDER}`);
@@ -190,6 +194,13 @@ export function dateRange(start: string, end: string | null) {
   const b = parts(end);
   const from = a.year !== b.year ? `${a.wd} ${a.day} ${a.mon} ${a.year}` : a.mon !== b.mon ? `${a.wd} ${a.day} ${a.mon}` : `${a.wd} ${a.day}`;
   return `${from} – ${b.wd} ${b.day} ${b.mon} ${b.year}`;
+}
+
+// "Sat 10 – Sun 11 Jan 2027" when the exact date is known, else "2nd week of Jan 2027".
+export function whenLabel(t: Pick<Tournament, "startsOn" | "endsOn" | "startMonth" | "startWeek">) {
+  if (t.startsOn) return dateRange(t.startsOn, t.endsOn);
+  const [y, m] = t.startMonth.split("-").map(Number);
+  return `${weekLabel(t.startWeek)} of ${MONTHS[m - 1]} ${y}`;
 }
 
 // "11 Dec 2026"

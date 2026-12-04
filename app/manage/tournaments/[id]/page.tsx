@@ -6,12 +6,13 @@ import { requireUser } from "@/lib/auth";
 import { rupees } from "@/lib/format";
 import { PLAYER_ROLE_PLURALS, PLAYER_ROLES } from "@/lib/tournament-options";
 import { getTournamentLogins } from "@/lib/tournament-users";
-import { dateRange, feeUnit, getRegistrations, getTeams, getTournament, type Registration } from "@/lib/tournaments";
+import { getRegistrations, getTeams, getTournament, type Registration } from "@/lib/tournaments";
 import RegistrationCard from "../../../components/RegistrationCard";
 import TeamCard from "../../../components/TeamCard";
 import StaffBar from "../../../components/StaffBar";
 import StatTiles from "../../../components/StatTiles";
-import StatusBadge from "../../../tournaments/StatusBadge";
+import { Icon, btn } from "../../../tournaments/ui";
+import TournamentHeader from "../TournamentHeader";
 import TournamentForm from "../TournamentForm";
 import RegistrationStatusForm from "./RegistrationStatusForm";
 import TournamentActions from "./TournamentActions";
@@ -53,25 +54,17 @@ async function Content({ params, searchParams }: {
     <>
       <StaffBar user={user} />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
-        <Link href="/manage/tournaments" className="text-sm font-semibold text-foreground/60 hover:text-accent-ink">
-          ← Tournaments
+        <Link href="/manage/tournaments" className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground/60 hover:text-accent-ink">
+          <Icon name="back" className="h-4 w-4" /> Tournaments
         </Link>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-black uppercase italic tracking-tight">{t.name}</h1>
-            <p className="mt-1 text-sm text-foreground/60">
-              {dateRange(t.startsOn, t.endsOn)}
-              {t.venue && ` · ${t.venue}`} · {corporate && "Corporate · "}{t.entryFee > 0 ? `${rupees(t.entryFee)} per ${feeUnit(t)}` : "Free entry"}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge t={t} />
-            {!t.published && <span className="rounded-full bg-danger/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-danger">Disabled</span>}
-            <Link href={`/tournaments/${t.id}`} className="rounded-lg border border-foreground/15 px-3 py-1.5 text-sm font-semibold hover:bg-foreground/5">
-              View public page
+        <TournamentHeader t={t}>
+          <Link href={`/tournaments/${t.id}`} className={btn.onDark}>View public page</Link>
+          {!corporate && (
+            <Link href={`/auction/${t.id}`} className={btn.primary}>
+              <Icon name="gavel" className="h-4 w-4" /> Player auction
             </Link>
-          </div>
-        </div>
+          )}
+        </TournamentHeader>
 
         {sp.saved === "1" && (
           <p role="status" className="mt-4 rounded-xl border border-green-600/30 bg-green-600/10 p-3 text-sm font-semibold">
@@ -107,10 +100,17 @@ async function Content({ params, searchParams }: {
           ]}
         />
 
-        <details id="edit" open={sp.edit === "1"} className="mt-6 scroll-mt-4 rounded-xl border border-foreground/10">
-          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold">Edit tournament details, images and payment</summary>
-          <div className="border-t border-foreground/10 p-4 sm:p-5">
-            <TournamentForm key={`${t.name}|${t.bannerUrl}|${t.upiQrUrl}|${t.jerseyEnabled}|${t.kind}|${t.teamMinPlayers}|${t.teamMaxPlayers}`} t={t} locked={regs.length > 0} />
+        <details id="edit" open={sp.edit === "1"} className="group mt-6 scroll-mt-4 rounded-2xl border border-foreground/10 shadow-sm">
+          <summary className="flex cursor-pointer select-none items-center justify-between gap-3 px-5 py-4 text-sm font-bold">
+            Edit tournament: schedule, details, payment and poster
+            <span className="text-foreground/40 transition group-open:rotate-180">▾</span>
+          </summary>
+          <div className="border-t border-foreground/10 bg-foreground/[0.015] p-4 sm:p-5">
+            <TournamentForm
+              key={`${t.name}|${t.bannerUrl}|${t.upiQrUrl}|${t.jerseyEnabled}|${t.kind}|${t.teamMinPlayers}|${t.teamMaxPlayers}|${t.startsOn}|${t.startMonth}|${t.startWeek}`}
+              t={t}
+              locked={regs.length > 0}
+            />
           </div>
         </details>
 
@@ -120,11 +120,6 @@ async function Content({ params, searchParams }: {
           <h2 className="text-lg font-bold">{corporate ? `Teams (${teams.length}) · ${regs.length} players` : `Registrations (${regs.length})`}</h2>
           {regs.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {!corporate && (
-                <Link href={`/auction/${t.id}`} className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-bold text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900">
-                  Player auction
-                </Link>
-              )}
               <Link href={`/manage/tournaments/${t.id}/players`} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-bold text-accent-foreground hover:bg-accent-hover">
                 Players list
               </Link>

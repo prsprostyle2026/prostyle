@@ -7,7 +7,8 @@ import { MIN_PASSWORD_LENGTH, USERNAME_RULE, hashPassword, requireUser } from "@
 import { query, withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
 import { rupees } from "@/lib/format";
-import { IMAGE_TYPES, LIMITS, REG_STATUS_LABELS, TEAM_SIZE, TOURNAMENT_KINDS, TOURNAMENT_KIND_LABELS, type TournamentKind, isRegStatus } from "@/lib/tournament-options";
+import { whenLabel } from "@/lib/tournaments";
+import { IMAGE_TYPES, LIMITS, REG_STATUS_LABELS, START_WEEKS, TEAM_SIZE, weekOfMonth, TOURNAMENT_KINDS, TOURNAMENT_KIND_LABELS, type TournamentKind, isRegStatus } from "@/lib/tournament-options";
 import { readUpload, saveUpload } from "@/lib/uploads";
 
 export type TournamentFormState = { error?: string; values?: Record<string, string> } | undefined;
@@ -25,6 +26,8 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
     description: get("description", LIMITS.description),
     venue: get("venue", LIMITS.venue),
     startsOn: get("startsOn"),
+    startMonth: get("startMonth", 7),
+    startWeek: get("startWeek", 1),
     endsOn: get("endsOn"),
     registerBy: get("registerBy"),
     entryFee: get("entryFee"),
@@ -40,9 +43,21 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
 
   if (id !== null && !isUuid(id)) return fail("This tournament no longer exists.");
   if (values.name.length < 3) return fail("Enter the tournament name.");
-  if (!DATE_RE.test(values.startsOn)) return fail("Enter the start date.");
-  if (values.endsOn && (!DATE_RE.test(values.endsOn) || values.endsOn < values.startsOn)) return fail("The end date can't be before the start date.");
-  if (values.registerBy && (!DATE_RE.test(values.registerBy) || values.registerBy > (values.endsOn || values.startsOn))) {
+  // The month and week are always set; an exact start date, when given, decides them.
+  if (values.startsOn) {
+    if (!DATE_RE.test(values.startsOn)) return fail("The start date doesn't look right.");
+    values.startMonth = values.startsOn.slice(0, 7);
+    values.startWeek = String(weekOfMonth(Number(values.startsOn.slice(8, 10))));
+  } else {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(values.startMonth)) return fail("Choose the month the tournament starts in.");
+    if (!(START_WEEKS as readonly number[]).includes(Number(values.startWeek))) return fail("Choose the week the tournament starts in.");
+  }
+  const week = Number(values.startWeek);
+  const weekDay = (d: number) => `${values.startMonth}-${String(d).padStart(2, "0")}`;
+  const firstDay = values.startsOn || weekDay((week - 1) * 7 + 1);
+  const lastDay = values.endsOn || values.startsOn || weekDay((week - 1) * 7 + 7);
+  if (values.endsOn && (!DATE_RE.test(values.endsOn) || values.endsOn < firstDay)) return fail("The end date can't be before the start.");
+  if (values.registerBy && (!DATE_RE.test(values.registerBy) || values.registerBy > lastDay)) {
     return fail("The last day to register must be on or before the tournament's last day.");
   }
   const fee = values.entryFee === "" ? 0 : Math.round(Number(values.entryFee) * 100) / 100;
@@ -69,7 +84,8 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
     let before: Record<string, string> | undefined;
     if (id) {
       const { rows } = await db.query<Record<string, string> & { upi_qr_id: string | null; upi_id: string; kind: string; regs: number }>(
-        `SELECT name, description, venue, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn",
+        `SELECT name, description, venue, coalesce(to_char(starts_on, 'YYYY-MM-DD'), '') AS "startsOn",
+                to_char(start_month, 'YYYY-MM') AS "startMonth", start_week AS "startWeek",
                 coalesce(to_char(ends_on, 'YYYY-MM-DD'), '') AS "endsOn", coalesce(to_char(register_by, 'YYYY-MM-DD'), '') AS "registerBy",
                 entry_fee::text AS "entryFee", upi_id, upi_qr_id,
                 CASE WHEN registration_open THEN 'Open' ELSE 'Closed' END AS "registrationOpen",
@@ -85,7 +101,8 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
       current = rows[0];
       const r = rows[0];
       before = {
-        name: r.name, description: r.description, venue: r.venue, startsOn: r.startsOn, endsOn: r.endsOn, registerBy: r.registerBy,
+        name: r.name, description: r.description, venue: r.venue, endsOn: r.endsOn, registerBy: r.registerBy,
+        when: whenLabel({ startsOn: r.startsOn || null, endsOn: r.endsOn || null, startMonth: r.startMonth, startWeek: Number(r.startWeek) }),
         entryFee: rupees(Number(r.entryFee)), upiId: r.upi_id, registrationOpen: r.registrationOpen, published: r.published, jerseyEnabled: r.jerseyEnabled,
         kind: TOURNAMENT_KIND_LABELS[r.kind as TournamentKind] ?? r.kind, teamMinPlayers: r.teamMinPlayers, teamMaxPlayers: r.teamMaxPlayers,
       };
@@ -97,9 +114,9 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
     const bannerId = banner.kind === "file" ? await saveUpload(db, "tournament_banner", banner) : null;
     const qrId = qr.kind === "file" ? await saveUpload(db, "upi_qr", qr) : null;
     const params = [
-      values.name, values.description, values.venue, values.startsOn, values.endsOn || null, values.registerBy || null,
+      values.name, values.description, values.venue, values.startsOn || null, values.endsOn || null, values.registerBy || null,
       fee, values.upiId, values.registrationOpen === "on", values.published === "on", actor, bannerId, qrId, values.jerseyEnabled === "on",
-      kind, teamMin, teamMax,
+      kind, teamMin, teamMax, `${values.startMonth}-01`, week,
     ];
 
     let tournamentId: string;
@@ -108,8 +125,9 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
         `UPDATE tournaments SET name = $1, description = $2, venue = $3, starts_on = $4, ends_on = $5, register_by = $6,
                 entry_fee = $7, upi_id = $8, registration_open = $9, published = $10, updated_by = $11, updated_at = now(),
                 banner_id = coalesce($12, banner_id), upi_qr_id = coalesce($13, upi_qr_id), jersey_enabled = $14,
-                kind = $15, team_min_players = coalesce($16, team_min_players), team_max_players = coalesce($17, team_max_players)
-         WHERE id = $18`,
+                kind = $15, team_min_players = coalesce($16, team_min_players), team_max_players = coalesce($17, team_max_players),
+                start_month = $18, start_week = $19
+         WHERE id = $20`,
         [...params, id],
       );
       tournamentId = id;
@@ -122,9 +140,10 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
         kind: TOURNAMENT_KIND_LABELS[kind],
         teamMinPlayers: teamMin === null ? before!.teamMinPlayers : String(teamMin),
         teamMaxPlayers: teamMax === null ? before!.teamMaxPlayers : String(teamMax),
+        when: whenLabel({ startsOn: values.startsOn || null, endsOn: values.endsOn || null, startMonth: values.startMonth, startWeek: week }),
       };
       const changes = diff(before!, after, {
-        name: "Name", description: "Description", venue: "Venue", startsOn: "Starts", endsOn: "Ends", registerBy: "Register by",
+        name: "Name", description: "Description", venue: "Venue", when: "Dates", endsOn: "Ends", registerBy: "Register by",
         entryFee: "Entry fee", upiId: "UPI ID", registrationOpen: "Registrations", published: "Public page", jerseyEnabled: "Jersey details",
         kind: "Type", teamMinPlayers: "Fewest players per team", teamMaxPlayers: "Most players per team",
       }) ?? {};
@@ -137,8 +156,8 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
       const { rows } = await db.query<{ id: string }>(
         `INSERT INTO tournaments (name, description, venue, starts_on, ends_on, register_by, entry_fee, upi_id,
                                   registration_open, published, created_by, banner_id, upi_qr_id, jersey_enabled,
-                                  kind, team_min_players, team_max_players)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, coalesce($16, 11), coalesce($17, 15)) RETURNING id`,
+                                  kind, team_min_players, team_max_players, start_month, start_week)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, coalesce($16, 11), coalesce($17, 15), $18, $19) RETURNING id`,
         params,
       );
       tournamentId = rows[0].id;

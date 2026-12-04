@@ -10,7 +10,7 @@ export default function TeamCard({ team, players, n, children }: { team: Team; p
   const badge = { pending: "bg-accent text-accent-foreground", confirmed: "bg-green-600 text-white", rejected: "bg-foreground/10 text-foreground/70" }[team.status];
   const captain = players.find((p) => p.isCaptain);
   return (
-    <li className="rounded-xl border border-foreground/10 p-4">
+    <li className="rounded-2xl border border-foreground/10 bg-background p-4 shadow-sm">
       <div className="space-y-1 text-sm">
         <p className="text-base font-bold">
           <span className="text-foreground/40">{n}.</span> {team.teamName}
