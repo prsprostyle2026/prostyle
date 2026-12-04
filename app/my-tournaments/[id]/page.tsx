@@ -10,6 +10,7 @@ import RegistrationCard from "../../components/RegistrationCard";
 import TeamCard from "../../components/TeamCard";
 import StaffBar from "../../components/StaffBar";
 import StatTiles from "../../components/StatTiles";
+import RegistrationStatusForm from "../../manage/tournaments/[id]/RegistrationStatusForm";
 import TournamentHeader from "../../manage/tournaments/TournamentHeader";
 import { Icon, btn } from "../../tournaments/ui";
 
@@ -110,7 +111,9 @@ async function Content({ params, searchParams }: {
           ) : (
             <ul className="mt-4 space-y-3">
               {teams.map((tm, i) => (
-                <TeamCard key={tm.id} team={tm} players={regs.filter((r) => r.teamId === tm.id)} n={i + 1} />
+                <TeamCard key={tm.id} team={tm} players={regs.filter((r) => r.teamId === tm.id)} n={i + 1}>
+                  <RegistrationStatusForm id={tm.id} status={tm.status} note={tm.statusNote} team />
+                </TeamCard>
               ))}
             </ul>
           )
@@ -146,7 +149,7 @@ async function Content({ params, searchParams }: {
                 Search
               </button>
             </form>
-            <p className="text-xs text-foreground/60">Player type counts exclude rejected registrations. Prostyle staff confirm or reject each registration.</p>
+            <p className="text-xs text-foreground/60">Player type counts exclude rejected registrations. Confirm a player once the payment and Aadhaar are checked, or reject them with a reason.</p>
           </div>
         )}
 
@@ -159,7 +162,9 @@ async function Content({ params, searchParams }: {
         ) : (
           <ul className="mt-4 space-y-3">
             {shown.map((r) => (
-              <RegistrationCard key={r.id} r={r} n={regs.indexOf(r) + 1} />
+              <RegistrationCard key={r.id} r={r} n={regs.indexOf(r) + 1}>
+                <RegistrationStatusForm id={r.id} status={r.status} note={r.statusNote} />
+              </RegistrationCard>
             ))}
           </ul>
         )}

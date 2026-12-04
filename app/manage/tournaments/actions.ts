@@ -3,8 +3,8 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { diff, writeAudit } from "@/lib/audit";
-import { MIN_PASSWORD_LENGTH, USERNAME_RULE, hashPassword, requireUser } from "@/lib/auth";
-import { query, withTransaction } from "@/lib/db";
+import { MIN_PASSWORD_LENGTH, USERNAME_RULE, hashPassword, requireAnyUser, requireUser, type SessionUser } from "@/lib/auth";
+import { query, withTransaction, type PoolClient } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
 import { rupees } from "@/lib/format";
 import { whenLabel } from "@/lib/tournaments";
@@ -172,9 +172,18 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
 
 export type StatusState = { error?: string; saved?: boolean } | undefined;
 
-// Staff confirm a registration once the payment and Aadhaar are checked, or reject it.
+// Staff may check any tournament's registrations; a tournament login only those of the tournaments it was given.
+async function mayCheck(db: PoolClient, user: SessionUser, tournamentId: string) {
+  if (user.role === "staff") return true;
+  const { rows } = await db.query("SELECT 1 FROM tournament_user_access WHERE user_id = $1 AND tournament_id = $2", [user.id, tournamentId]);
+  return rows.length > 0;
+}
+
+// Staff, or the tournament's organiser login, confirm a registration once the payment and Aadhaar
+// are checked, or reject it.
 export async function setRegistrationStatus(registrationId: string, _prev: StatusState, formData: FormData): Promise<StatusState> {
-  const actor = await requireUser();
+  const user = await requireAnyUser();
+  const actor = user.username;
   const status = String(formData.get("status") ?? "");
   const note = String(formData.get("note") ?? "").trim().slice(0, LIMITS.note);
   if (!isUuid(registrationId)) return { error: "This registration no longer exists." };
@@ -182,14 +191,14 @@ export async function setRegistrationStatus(registrationId: string, _prev: Statu
   if (status === "rejected" && note.length < 3) return { error: "Give a reason for rejecting, e.g. Payment not received." };
 
   const error = await withTransaction(async (db) => {
-    const { rows } = await db.query<{ player_name: string; status: string; status_note: string; tournament: string }>(
-      `SELECT r.player_name, r.status, r.status_note, t.name AS tournament
+    const { rows } = await db.query<{ player_name: string; status: string; status_note: string; tournament: string; tournament_id: string }>(
+      `SELECT r.player_name, r.status, r.status_note, t.name AS tournament, t.id AS tournament_id
        FROM tournament_registrations r JOIN tournaments t ON t.id = r.tournament_id
        WHERE r.id = $1 FOR UPDATE OF r`,
       [registrationId],
     );
     const r = rows[0];
-    if (!r) return "This registration no longer exists.";
+    if (!r || !(await mayCheck(db, user, r.tournament_id))) return "This registration no longer exists.";
     if (r.status === status && r.status_note === note) return null;
     await db.query(
       "UPDATE tournament_registrations SET status = $2, status_note = $3, updated_by = $4, updated_at = now() WHERE id = $1",
@@ -215,10 +224,11 @@ export async function setRegistrationStatus(registrationId: string, _prev: Statu
   return { saved: true };
 }
 
-// Corporate tournaments: staff confirm a team once the payment and every player's documents are
-// checked, or reject it. The team's players get the same status.
+// Corporate tournaments: staff, or the tournament's organiser login, confirm a team once the payment
+// and every player's documents are checked, or reject it. The team's players get the same status.
 export async function setTeamStatus(teamId: string, _prev: StatusState, formData: FormData): Promise<StatusState> {
-  const actor = await requireUser();
+  const user = await requireAnyUser();
+  const actor = user.username;
   const status = String(formData.get("status") ?? "");
   const note = String(formData.get("note") ?? "").trim().slice(0, LIMITS.note);
   if (!isUuid(teamId)) return { error: "This team no longer exists." };
@@ -226,14 +236,14 @@ export async function setTeamStatus(teamId: string, _prev: StatusState, formData
   if (status === "rejected" && note.length < 3) return { error: "Give a reason for rejecting, e.g. Payment not received." };
 
   const error = await withTransaction(async (db) => {
-    const { rows } = await db.query<{ team_name: string; company_name: string; status: string; status_note: string; tournament: string }>(
-      `SELECT tm.team_name, tm.company_name, tm.status, tm.status_note, t.name AS tournament
+    const { rows } = await db.query<{ team_name: string; company_name: string; status: string; status_note: string; tournament: string; tournament_id: string }>(
+      `SELECT tm.team_name, tm.company_name, tm.status, tm.status_note, t.name AS tournament, t.id AS tournament_id
        FROM tournament_teams tm JOIN tournaments t ON t.id = tm.tournament_id
        WHERE tm.id = $1 FOR UPDATE OF tm`,
       [teamId],
     );
     const tm = rows[0];
-    if (!tm) return "This team no longer exists.";
+    if (!tm || !(await mayCheck(db, user, tm.tournament_id))) return "This team no longer exists.";
     if (tm.status === status && tm.status_note === note) return null;
     await db.query("UPDATE tournament_teams SET status = $2, status_note = $3, updated_by = $4, updated_at = now() WHERE id = $1", [teamId, status, note, actor]);
     await db.query(

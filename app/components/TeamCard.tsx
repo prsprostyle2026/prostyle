@@ -5,7 +5,7 @@ import type { Registration, Team } from "@/lib/tournaments";
 import RegistrationCard from "./RegistrationCard";
 
 // A corporate team: company, contact, the team's payment and its players (collapsed).
-// Staff pass the confirm/reject form as `children`; tournament users see it read-only.
+// Staff and tournament logins pass the confirm/reject form as `children`.
 export default function TeamCard({ team, players, n, children }: { team: Team; players: Registration[]; n: number; children?: ReactNode }) {
   const badge = { pending: "bg-accent text-accent-foreground", confirmed: "bg-green-600 text-white", rejected: "bg-foreground/10 text-foreground/70" }[team.status];
   const captain = players.find((p) => p.isCaptain);

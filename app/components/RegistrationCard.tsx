@@ -4,7 +4,7 @@ import { REG_STATUS_LABELS } from "@/lib/tournament-options";
 import type { Registration } from "@/lib/tournaments";
 
 // One player's registration: photo, contact, cricket profile, payment and documents.
-// Staff pass the confirm/reject form as children; tournament users see it read-only.
+// Staff and tournament logins pass the confirm/reject form as children.
 // `inTeam`: shown inside its corporate team's card, so the team and payment aren't repeated.
 export default function RegistrationCard({ r, n, inTeam = false, children }: { r: Registration; n: number; inTeam?: boolean; children?: ReactNode }) {
   const badge = { pending: "bg-accent text-accent-foreground", confirmed: "bg-green-600 text-white", rejected: "bg-foreground/10 text-foreground/70" }[r.status];
