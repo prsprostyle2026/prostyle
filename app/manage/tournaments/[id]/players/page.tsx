@@ -44,6 +44,7 @@ async function Content({ params, searchParams }: {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const [t, regs] = await Promise.all([getTournament(id, { includeHidden: true }), getRegistrations(id)]);
   if (!t) notFound();
+  const corporate = t.kind === "corporate";
 
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
   const role = (PLAYER_ROLES as readonly string[]).includes(one(sp.role)) ? one(sp.role) : "";
@@ -56,7 +57,7 @@ async function Content({ params, searchParams }: {
   const needle = q.toLowerCase();
   const players = byStatus
     .filter((r) => !role || r.playerRole === role)
-    .filter((r) => !needle || [r.playerName, r.phone, r.city, r.previousTeam].some((x) => x.toLowerCase().includes(needle)))
+    .filter((r) => !needle || [r.playerName, r.phone, r.city, r.previousTeam, r.teamName, r.companyName, r.employeeId].some((x) => x.toLowerCase().includes(needle)))
     .sort(sorter(sort, number));
 
   const href = (change: Record<string, string>) => {
@@ -128,7 +129,7 @@ async function Content({ params, searchParams }: {
             </label>
             <label className="block min-w-48 flex-1 space-y-1 sm:max-w-xs">
               <span className="block text-xs font-medium text-foreground/70">Search</span>
-              <input name="q" defaultValue={q} placeholder="Name, mobile, city or team" className={`${selectCls} w-full`} />
+              <input name="q" defaultValue={q} placeholder={corporate ? "Name, mobile, team, company or employee ID" : "Name, mobile, city or team"} className={`${selectCls} w-full`} />
             </label>
             <button type="submit" className="rounded-md bg-accent px-4 py-2 text-sm font-bold text-accent-foreground hover:bg-accent-hover">
               Show
@@ -156,7 +157,7 @@ async function Content({ params, searchParams }: {
                   <th className="px-3 py-2.5">Batting</th>
                   <th className="px-3 py-2.5">Bowling</th>
                   <th className="px-3 py-2.5 text-right">Age</th>
-                  <th className="px-3 py-2.5">City / area</th>
+                  {corporate ? <th className="px-3 py-2.5">Employee ID</th> : <th className="px-3 py-2.5">City / area</th>}
                   <th className="px-3 py-2.5">Team</th>
                   {t.jerseyEnabled && <th className="px-3 py-2.5">Jersey</th>}
                   <th className="px-3 py-2.5">Status</th>
@@ -164,7 +165,7 @@ async function Content({ params, searchParams }: {
               </thead>
               <tbody className="divide-y divide-foreground/10">
                 {players.map((r) => (
-                  <PlayerRow key={r.id} r={r} n={number.get(r.id)!} jersey={t.jerseyEnabled} />
+                  <PlayerRow key={r.id} r={r} n={number.get(r.id)!} jersey={t.jerseyEnabled} corporate={corporate} />
                 ))}
               </tbody>
             </table>
@@ -188,7 +189,7 @@ const STATUS_BADGE: Record<RegStatus, string> = {
   rejected: "bg-foreground/10 text-foreground/60",
 };
 
-function PlayerRow({ r, n, jersey: showJersey }: { r: Registration; n: number; jersey: boolean }) {
+function PlayerRow({ r, n, jersey: showJersey, corporate }: { r: Registration; n: number; jersey: boolean; corporate: boolean }) {
   const jersey = [r.jerseySize, r.jerseyName, r.jerseyNumber && `#${r.jerseyNumber}`].filter(Boolean).join(" · ");
   return (
     <tr className="break-inside-avoid align-middle hover:bg-foreground/3">
@@ -200,7 +201,10 @@ function PlayerRow({ r, n, jersey: showJersey }: { r: Registration; n: number; j
             <img src={r.photoUrl} alt="" loading="lazy" className="h-11 w-11 rounded-full object-cover ring-1 ring-foreground/10 print:h-9 print:w-9" />
           </a>
           <div className="min-w-0">
-            <p className="font-bold">{r.playerName}</p>
+            <p className="font-bold">
+              {r.playerName}
+              {r.isCaptain && <span className="ml-1.5 rounded bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold uppercase text-gold-dark">C</span>}
+            </p>
             <p className="text-xs text-foreground/60 print:text-[9px]">{r.phone}</p>
           </div>
         </div>
@@ -209,8 +213,20 @@ function PlayerRow({ r, n, jersey: showJersey }: { r: Registration; n: number; j
       <td className="px-3 py-2">{r.battingStyle || "—"}</td>
       <td className="px-3 py-2">{r.bowlingStyle || "—"}</td>
       <td className="px-3 py-2 text-right tabular-nums">{r.age ?? "—"}</td>
-      <td className="px-3 py-2">{r.city || "—"}</td>
-      <td className="px-3 py-2">{r.previousTeam || "—"}</td>
+      {corporate ? (
+        <>
+          <td className="px-3 py-2 font-mono">{r.employeeId || "—"}</td>
+          <td className="px-3 py-2">
+            <span className="font-semibold">{r.teamName || "—"}</span>
+            {r.companyName && <span className="block text-xs text-foreground/60">{r.companyName}</span>}
+          </td>
+        </>
+      ) : (
+        <>
+          <td className="px-3 py-2">{r.city || "—"}</td>
+          <td className="px-3 py-2">{r.previousTeam || "—"}</td>
+        </>
+      )}
       {showJersey && <td className="whitespace-nowrap px-3 py-2">{jersey || "—"}</td>}
       <td className="px-3 py-2">
         <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${STATUS_BADGE[r.status]}`}>{REG_STATUS_LABELS[r.status]}</span>

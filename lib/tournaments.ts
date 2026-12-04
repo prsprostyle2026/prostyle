@@ -1,7 +1,7 @@
 import "server-only";
 import { query } from "./db";
 import { isUuid } from "./documents";
-import type { RegStatus } from "./tournament-options";
+import type { RegStatus, TournamentKind } from "./tournament-options";
 import { uploadUrl } from "./uploads";
 
 const IST = (col: string) => `to_char(${col} AT TIME ZONE 'Asia/Kolkata', 'DD Mon YYYY, HH12:MI AM')`;
@@ -22,18 +22,24 @@ export type Tournament = {
   registrationOpen: boolean; // the staff switch
   published: boolean;
   jerseyEnabled: boolean; // ask for jersey size, name and number when registering
+  kind: TournamentKind; // open: players register one by one; corporate: companies register a team
+  teamMinPlayers: number; // corporate only
+  teamMaxPlayers: number;
   canRegister: boolean; // switch on, published, and before the last date
   finished: boolean; // last day has passed
-  registered: number; // registrations not rejected
+  registered: number; // registrations (players) not rejected
+  teams: number; // corporate teams not rejected
 };
 
 const COLUMNS = `t.id, t.name, t.description, t.venue,
   to_char(t.starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(t.ends_on, 'YYYY-MM-DD') AS "endsOn",
   to_char(t.register_by, 'YYYY-MM-DD') AS "registerBy", t.entry_fee::float8 AS "entryFee", t.upi_id AS "upiId",
   t.banner_id AS "bannerId", t.upi_qr_id AS "upiQrId", t.registration_open AS "registrationOpen", t.published, t.jersey_enabled AS "jerseyEnabled",
+  t.kind, t.team_min_players AS "teamMinPlayers", t.team_max_players AS "teamMaxPlayers",
   (t.registration_open AND t.published AND coalesce(t.register_by, t.starts_on) >= ${TODAY_IST}) AS "canRegister",
   (coalesce(t.ends_on, t.starts_on) < ${TODAY_IST}) AS finished,
-  (SELECT count(*)::int FROM tournament_registrations r WHERE r.tournament_id = t.id AND r.status <> 'rejected') AS registered`;
+  (SELECT count(*)::int FROM tournament_registrations r WHERE r.tournament_id = t.id AND r.status <> 'rejected') AS registered,
+  (SELECT count(*)::int FROM tournament_teams tt WHERE tt.tournament_id = t.id AND tt.status <> 'rejected') AS teams`;
 
 type Row = Omit<Tournament, "bannerUrl" | "upiQrUrl"> & { bannerId: string | null; upiQrId: string | null };
 const toTournament = ({ bannerId, upiQrId, ...t }: Row): Tournament => ({ ...t, bannerUrl: uploadUrl(bannerId), upiQrUrl: uploadUrl(upiQrId) });
@@ -79,6 +85,14 @@ export type Registration = {
   jerseyNumber: string;
   previousTeam: string;
   achievements: string;
+  // Corporate tournaments: the player's team, and the extra documents asked for.
+  teamId: string | null;
+  companyName: string;
+  teamName: string;
+  employeeId: string;
+  companyIdCardUrl: string | null;
+  companyIdCardIsPdf: boolean;
+  isCaptain: boolean;
   status: RegStatus;
   statusNote: string;
   createdAt: string;
@@ -88,7 +102,11 @@ export type Registration = {
 
 export async function getRegistrations(tournamentId: string): Promise<Registration[]> {
   if (!isUuid(tournamentId)) return [];
-  const { rows } = await query<Omit<Registration, "aadhaarUrl" | "photoUrl" | "paymentProofUrl"> & { aadhaarId: string; photoId: string; paymentProofId: string | null }>(
+  const { rows } = await query<
+    Omit<Registration, "aadhaarUrl" | "photoUrl" | "paymentProofUrl" | "companyIdCardUrl"> & {
+      aadhaarId: string; photoId: string; paymentProofId: string | null; companyIdCardId: string | null;
+    }
+  >(
     `SELECT r.id, r.player_name AS "playerName", r.phone, r.email, r.aadhaar_id AS "aadhaarId",
             a.content_type = 'application/pdf' AS "aadhaarIsPdf", r.photo_id AS "photoId",
             r.payment_ref AS "paymentRef", r.payment_proof_id AS "paymentProofId",
@@ -98,22 +116,65 @@ export async function getRegistrations(tournamentId: string): Promise<Registrati
             extract(year FROM age(t.starts_on, r.date_of_birth))::int AS age,
             r.city, r.jersey_size AS "jerseySize", r.jersey_name AS "jerseyName", r.jersey_number AS "jerseyNumber",
             r.previous_team AS "previousTeam", r.achievements,
+            r.team_id AS "teamId", coalesce(tm.company_name, '') AS "companyName", coalesce(tm.team_name, '') AS "teamName",
+            r.employee_id AS "employeeId", r.company_id_card_id AS "companyIdCardId",
+            coalesce(ic.content_type = 'application/pdf', false) AS "companyIdCardIsPdf", r.is_captain AS "isCaptain",
             ${IST("r.created_at")} AS "createdAt", r.updated_by AS "updatedBy", ${IST("r.updated_at")} AS "updatedAt"
      FROM tournament_registrations r
      JOIN tournaments t ON t.id = r.tournament_id
      JOIN uploads a ON a.id = r.aadhaar_id
      LEFT JOIN uploads pp ON pp.id = r.payment_proof_id
+     LEFT JOIN uploads ic ON ic.id = r.company_id_card_id
+     LEFT JOIN tournament_teams tm ON tm.id = r.team_id
      WHERE r.tournament_id = $1
-     ORDER BY r.created_at`,
+     ORDER BY tm.created_at NULLS FIRST, r.created_at, r.is_captain DESC`,
     [tournamentId],
   );
-  return rows.map(({ aadhaarId, photoId, paymentProofId, ...r }) => ({
+  return rows.map(({ aadhaarId, photoId, paymentProofId, companyIdCardId, ...r }) => ({
     ...r,
     aadhaarUrl: `/files/${aadhaarId}`,
     photoUrl: `/files/${photoId}`,
     paymentProofUrl: paymentProofId ? `/files/${paymentProofId}` : null,
+    companyIdCardUrl: companyIdCardId ? `/files/${companyIdCardId}` : null,
   }));
 }
+
+// A company's team in a corporate tournament. The entry fee is paid per team.
+export type Team = {
+  id: string;
+  companyName: string;
+  teamName: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
+  paymentRef: string;
+  paymentProofUrl: string | null;
+  paymentProofIsPdf: boolean;
+  status: RegStatus;
+  statusNote: string;
+  createdAt: string;
+  updatedBy: string | null;
+  updatedAt: string;
+};
+
+export async function getTeams(tournamentId: string): Promise<Team[]> {
+  if (!isUuid(tournamentId)) return [];
+  const { rows } = await query<Omit<Team, "paymentProofUrl"> & { paymentProofId: string | null }>(
+    `SELECT tm.id, tm.company_name AS "companyName", tm.team_name AS "teamName", tm.contact_name AS "contactName",
+            tm.contact_phone AS "contactPhone", tm.contact_email AS "contactEmail", tm.payment_ref AS "paymentRef",
+            tm.payment_proof_id AS "paymentProofId", coalesce(pp.content_type = 'application/pdf', false) AS "paymentProofIsPdf",
+            tm.status, tm.status_note AS "statusNote",
+            ${IST("tm.created_at")} AS "createdAt", tm.updated_by AS "updatedBy", ${IST("tm.updated_at")} AS "updatedAt"
+     FROM tournament_teams tm LEFT JOIN uploads pp ON pp.id = tm.payment_proof_id
+     WHERE tm.tournament_id = $1
+     ORDER BY tm.created_at`,
+    [tournamentId],
+  );
+  return rows.map(({ paymentProofId, ...t }) => ({ ...t, paymentProofUrl: paymentProofId ? `/files/${paymentProofId}` : null }));
+}
+
+// "₹500 per player" or "₹5,000 per team".
+export const feeUnit = (t: Pick<Tournament, "kind">) => (t.kind === "corporate" ? "team" : "player");
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -69,3 +69,16 @@ export function ageOn(dob: string, on: string) {
   const [y2, m2, d2] = on.split("-").map(Number);
   return y2 - y1 - (m2 < m1 || (m2 === m1 && d2 < d1) ? 1 : 0);
 }
+
+// ---- Corporate tournaments: companies register a team, the fee is per team ----
+export const TOURNAMENT_KINDS = ["open", "corporate"] as const;
+export type TournamentKind = (typeof TOURNAMENT_KINDS)[number];
+export const TOURNAMENT_KIND_LABELS: Record<TournamentKind, string> = { open: "Open (player auction)", corporate: "Corporate (company teams)" };
+export const TEAM_SIZE = { min: 1, max: 30 };
+export const TEAM_LIMITS = { companyName: 120, teamName: 80, contactName: 100, employeeId: 40 };
+// One team form carries 3 files per player. Photos are shrunk in the browser; this keeps the
+// whole upload under the server limit in next.config.ts.
+export const MAX_TEAM_UPLOAD_BYTES = 38 * 1024 * 1024;
+// Field names of the team form. Player fields are numbered from 0: p0_name, p0_aadhaar...
+export const teamField = (i: number, key: string) => `p${i}_${key}`;
+export const TEAM_FILE_FIELDS = ["aadhaar", "idCard", "photo"] as const;

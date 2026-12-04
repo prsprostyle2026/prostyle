@@ -72,6 +72,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/manage/tour
                     <p className="text-sm text-foreground/60">
                       {dateRange(t.startsOn, t.endsOn)}
                       {t.venue && ` · ${t.venue}`} · {t.entryFee > 0 ? rupees(t.entryFee) : "Free"}
+                      {t.kind === "corporate" && <span className="ml-2 rounded bg-gold-soft px-1.5 py-0.5 text-xs font-semibold text-gold-dark">Corporate · {t.teams} teams</span>}
                     </p>
                   </div>
                   <div className="hidden text-right sm:block">

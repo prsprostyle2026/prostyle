@@ -34,13 +34,17 @@ export async function canSeeTournament(userId: string, tournamentId: string): Pr
   return rows.length > 0;
 }
 
-// Whether this file is a document (Aadhaar, photo, payment screenshot) of a registration in a
-// tournament the user may see.
+// Whether this file is a document (Aadhaar, company ID card, photo, payment screenshot) of a
+// registration or corporate team in a tournament the user may see.
 export async function canSeeRegistrationFile(userId: string, fileId: string): Promise<boolean> {
   const { rows } = await query(
     `SELECT 1 FROM tournament_registrations r
      JOIN tournament_user_access a ON a.tournament_id = r.tournament_id AND a.user_id = $1
-     WHERE $2 IN (r.aadhaar_id, r.photo_id, r.payment_proof_id)
+     WHERE $2 IN (r.aadhaar_id, r.photo_id, r.payment_proof_id, r.company_id_card_id)
+     UNION ALL
+     SELECT 1 FROM tournament_teams tm
+     JOIN tournament_user_access a ON a.tournament_id = tm.tournament_id AND a.user_id = $1
+     WHERE tm.payment_proof_id = $2
      LIMIT 1`,
     [userId, fileId],
   );

@@ -6,8 +6,9 @@ import { requireUser } from "@/lib/auth";
 import { rupees } from "@/lib/format";
 import { PLAYER_ROLE_PLURALS, PLAYER_ROLES } from "@/lib/tournament-options";
 import { getTournamentLogins } from "@/lib/tournament-users";
-import { dateRange, getRegistrations, getTournament, type Registration } from "@/lib/tournaments";
+import { dateRange, feeUnit, getRegistrations, getTeams, getTournament, type Registration } from "@/lib/tournaments";
 import RegistrationCard from "../../../components/RegistrationCard";
+import TeamCard from "../../../components/TeamCard";
 import StaffBar from "../../../components/StaffBar";
 import StatTiles from "../../../components/StatTiles";
 import StatusBadge from "../../../tournaments/StatusBadge";
@@ -35,9 +36,13 @@ async function Content({ params, searchParams }: {
 }) {
   const user = await requireUser();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const [t, regs, logins] = await Promise.all([getTournament(id, { includeHidden: true }), getRegistrations(id), getTournamentLogins(id)]);
+  const [t, regs, teams, logins] = await Promise.all([
+    getTournament(id, { includeHidden: true }), getRegistrations(id), getTeams(id), getTournamentLogins(id),
+  ]);
   if (!t) notFound();
+  const corporate = t.kind === "corporate";
   const count = (s: Registration["status"]) => regs.filter((r) => r.status === s).length;
+  const teamCount = (s: Registration["status"]) => teams.filter((tm) => tm.status === s).length;
   const confirmed = count("confirmed");
   const role = (PLAYER_ROLES as readonly string[]).includes(String(sp.role)) ? String(sp.role) : null;
   const shown = role ? regs.filter((r) => r.playerRole === role) : regs;
@@ -56,7 +61,7 @@ async function Content({ params, searchParams }: {
             <h1 className="text-2xl font-black uppercase italic tracking-tight">{t.name}</h1>
             <p className="mt-1 text-sm text-foreground/60">
               {dateRange(t.startsOn, t.endsOn)}
-              {t.venue && ` · ${t.venue}`} · {t.entryFee > 0 ? `${rupees(t.entryFee)} per player` : "Free entry"}
+              {t.venue && ` · ${t.venue}`} · {corporate && "Corporate · "}{t.entryFee > 0 ? `${rupees(t.entryFee)} per ${feeUnit(t)}` : "Free entry"}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -89,7 +94,12 @@ async function Content({ params, searchParams }: {
         )}
 
         <StatTiles
-          tiles={[
+          tiles={corporate ? [
+            { label: "Teams awaiting check", value: teamCount("pending"), strong: teamCount("pending") > 0 },
+            { label: "Confirmed teams", value: teamCount("confirmed") },
+            { label: "Confirmed players", value: confirmed },
+            { label: "Fees confirmed", value: rupees(teamCount("confirmed") * t.entryFee) },
+          ] : [
             { label: "Awaiting check", value: count("pending"), strong: count("pending") > 0 },
             { label: "Confirmed players", value: confirmed },
             { label: "Rejected", value: count("rejected") },
@@ -100,14 +110,14 @@ async function Content({ params, searchParams }: {
         <details id="edit" open={sp.edit === "1"} className="mt-6 scroll-mt-4 rounded-xl border border-foreground/10">
           <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold">Edit tournament details, images and payment</summary>
           <div className="border-t border-foreground/10 p-4 sm:p-5">
-            <TournamentForm key={`${t.name}|${t.bannerUrl}|${t.upiQrUrl}|${t.jerseyEnabled}`} t={t} />
+            <TournamentForm key={`${t.name}|${t.bannerUrl}|${t.upiQrUrl}|${t.jerseyEnabled}|${t.kind}|${t.teamMinPlayers}|${t.teamMaxPlayers}`} t={t} locked={regs.length > 0} />
           </div>
         </details>
 
         <TournamentLogins tournamentId={t.id} logins={logins} />
 
         <div className="mt-8 flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-bold">Registrations ({regs.length})</h2>
+          <h2 className="text-lg font-bold">{corporate ? `Teams (${teams.length}) · ${regs.length} players` : `Registrations (${regs.length})`}</h2>
           {regs.length > 0 && (
             <div className="flex flex-wrap gap-2">
               <Link href={`/manage/tournaments/${t.id}/players`} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-bold text-accent-foreground hover:bg-accent-hover">
@@ -119,6 +129,21 @@ async function Content({ params, searchParams }: {
             </div>
           )}
         </div>
+        {corporate ? (
+          teams.length === 0 ? (
+            <p className="mt-3 rounded-xl border border-foreground/10 px-4 py-10 text-center text-sm text-foreground/60">
+              No teams yet. Share the public page link with companies.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {teams.map((tm, i) => (
+                <TeamCard key={tm.id} team={tm} players={regs.filter((r) => r.teamId === tm.id)} n={i + 1}>
+                  <RegistrationStatusForm id={tm.id} status={tm.status} note={tm.statusNote} team />
+                </TeamCard>
+              ))}
+            </ul>
+          )
+        ) : (<>
         {regs.length > 0 && (
           <nav aria-label="Filter by player type" className="mt-3 flex flex-wrap gap-2">
             {[null, ...PLAYER_ROLES].map((r) => {
@@ -156,6 +181,7 @@ async function Content({ params, searchParams }: {
             ))}
           </ul>
         )}
+        </>)}
       </main>
     </>
   );

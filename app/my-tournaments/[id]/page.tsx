@@ -6,8 +6,9 @@ import { requireTournamentUser } from "@/lib/auth";
 import { rupees } from "@/lib/format";
 import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, REG_STATUSES, REG_STATUS_LABELS, type RegStatus } from "@/lib/tournament-options";
 import { canSeeTournament, getAllowedTournamentIds } from "@/lib/tournament-users";
-import { dateRange, getRegistrations, getTournament } from "@/lib/tournaments";
+import { dateRange, feeUnit, getRegistrations, getTeams, getTournament } from "@/lib/tournaments";
 import RegistrationCard from "../../components/RegistrationCard";
+import TeamCard from "../../components/TeamCard";
 import StaffBar from "../../components/StaffBar";
 import StatTiles from "../../components/StatTiles";
 import StatusBadge from "../../tournaments/StatusBadge";
@@ -33,8 +34,12 @@ async function Content({ params, searchParams }: {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   // Same "not found" for tournaments that don't exist and ones this login wasn't given.
   if (!(await canSeeTournament(user.id, id))) notFound();
-  const [t, regs, allowed] = await Promise.all([getTournament(id, { includeHidden: true }), getRegistrations(id), getAllowedTournamentIds(user.id)]);
+  const [t, regs, teams, allowed] = await Promise.all([
+    getTournament(id, { includeHidden: true }), getRegistrations(id), getTeams(id), getAllowedTournamentIds(user.id),
+  ]);
   if (!t) notFound();
+  const corporate = t.kind === "corporate";
+  const teamCount = (s: RegStatus) => teams.filter((tm) => tm.status === s).length;
 
   const count = (s: RegStatus) => regs.filter((r) => r.status === s).length;
   const role = (PLAYER_ROLES as readonly string[]).includes(String(sp.role)) ? String(sp.role) : null;
@@ -44,7 +49,7 @@ async function Content({ params, searchParams }: {
     (r) =>
       (!role || r.playerRole === role) &&
       (!status || r.status === status) &&
-      (!q || [r.playerName, r.phone, r.city, r.previousTeam].some((v) => v.toLowerCase().includes(q))),
+      (!q || [r.playerName, r.phone, r.city, r.previousTeam, r.teamName, r.companyName].some((v) => v.toLowerCase().includes(q))),
   );
   const pool = regs.filter((r) => r.status !== "rejected");
   const href = (next: { role?: string | null; status?: string | null }) => {
@@ -72,7 +77,7 @@ async function Content({ params, searchParams }: {
             <h1 className="text-2xl font-black uppercase italic tracking-tight">{t.name}</h1>
             <p className="mt-1 text-sm text-foreground/60">
               {dateRange(t.startsOn, t.endsOn)}
-              {t.venue && ` · ${t.venue}`} · {t.entryFee > 0 ? `${rupees(t.entryFee)} per player` : "Free entry"}
+              {t.venue && ` · ${t.venue}`} · {corporate && "Corporate · "}{t.entryFee > 0 ? `${rupees(t.entryFee)} per ${feeUnit(t)}` : "Free entry"}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -86,7 +91,12 @@ async function Content({ params, searchParams }: {
         </div>
 
         <StatTiles
-          tiles={[
+          tiles={corporate ? [
+            { label: "Teams", value: teams.length },
+            { label: "Players", value: regs.length },
+            { label: "Teams awaiting check", value: teamCount("pending") },
+            { label: "Confirmed teams", value: teamCount("confirmed") },
+          ] : [
             { label: "Registered", value: regs.length },
             { label: "Awaiting check", value: count("pending") },
             { label: "Confirmed", value: count("confirmed") },
@@ -95,7 +105,7 @@ async function Content({ params, searchParams }: {
         />
 
         <div className="mt-8 flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-bold">Registered players</h2>
+          <h2 className="text-lg font-bold">{corporate ? "Registered teams" : "Registered players"}</h2>
           {regs.length > 0 && (
             <a href={`/my-tournaments/${t.id}/export`} className="rounded-lg border border-foreground/15 px-3 py-1.5 text-sm font-semibold hover:bg-foreground/5">
               Download CSV
@@ -103,6 +113,17 @@ async function Content({ params, searchParams }: {
           )}
         </div>
 
+        {corporate ? (
+          teams.length === 0 ? (
+            <p className="mt-3 rounded-xl border border-foreground/10 px-4 py-10 text-center text-sm text-foreground/60">No teams have registered yet.</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {teams.map((tm, i) => (
+                <TeamCard key={tm.id} team={tm} players={regs.filter((r) => r.teamId === tm.id)} n={i + 1} />
+              ))}
+            </ul>
+          )
+        ) : (<>
         {regs.length > 0 && (
           <div className="mt-3 space-y-3">
             <nav aria-label="Player type" className="flex flex-wrap gap-2">
@@ -151,6 +172,7 @@ async function Content({ params, searchParams }: {
             ))}
           </ul>
         )}
+        </>)}
       </main>
     </>
   );

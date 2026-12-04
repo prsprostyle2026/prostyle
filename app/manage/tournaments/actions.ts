@@ -7,7 +7,7 @@ import { MIN_PASSWORD_LENGTH, USERNAME_RULE, hashPassword, requireUser } from "@
 import { query, withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
 import { rupees } from "@/lib/format";
-import { IMAGE_TYPES, LIMITS, REG_STATUS_LABELS, isRegStatus } from "@/lib/tournament-options";
+import { IMAGE_TYPES, LIMITS, REG_STATUS_LABELS, TEAM_SIZE, TOURNAMENT_KINDS, TOURNAMENT_KIND_LABELS, type TournamentKind, isRegStatus } from "@/lib/tournament-options";
 import { readUpload, saveUpload } from "@/lib/uploads";
 
 export type TournamentFormState = { error?: string; values?: Record<string, string> } | undefined;
@@ -32,6 +32,9 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
     registrationOpen: formData.get("registrationOpen") === "on" ? "on" : "",
     published: formData.get("published") === "on" ? "on" : "",
     jerseyEnabled: formData.get("jerseyEnabled") === "on" ? "on" : "",
+    kind: get("kind", 20),
+    teamMinPlayers: get("teamMinPlayers", 3),
+    teamMaxPlayers: get("teamMaxPlayers", 3),
   };
   const fail = (error: string): TournamentFormState => ({ error, values });
 
@@ -45,6 +48,16 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
   const fee = values.entryFee === "" ? 0 : Math.round(Number(values.entryFee) * 100) / 100;
   if (!Number.isFinite(fee) || fee < 0 || fee >= 1e8) return fail("Enter the entry fee in rupees (0 for free).");
   if (values.upiId && !UPI_RE.test(values.upiId)) return fail("The UPI ID doesn't look right. It should look like name@okaxis.");
+  if (!(TOURNAMENT_KINDS as readonly string[]).includes(values.kind)) return fail("Choose the tournament type.");
+  const kind = values.kind as TournamentKind;
+  // Team sizes only matter for corporate tournaments; open ones keep whatever was stored.
+  const teamMin = kind === "corporate" ? Number(values.teamMinPlayers) : null;
+  const teamMax = kind === "corporate" ? Number(values.teamMaxPlayers) : null;
+  if (kind === "corporate") {
+    const ok = (n: number | null) => Number.isInteger(n) && n! >= TEAM_SIZE.min && n! <= TEAM_SIZE.max;
+    if (!ok(teamMin) || !ok(teamMax)) return fail(`Team sizes must be ${TEAM_SIZE.min} to ${TEAM_SIZE.max} players.`);
+    if (teamMin! > teamMax!) return fail("The fewest players per team can't be more than the most players.");
+  }
 
   const banner = await readUpload(formData.get("banner"), "Tournament image", IMAGE_TYPES);
   if (banner.kind === "error") return fail(banner.error);
@@ -52,25 +65,29 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
   if (qr.kind === "error") return fail(qr.error);
 
   const result = await withTransaction(async (db) => {
-    let current: { upi_qr_id: string | null; upi_id: string } | undefined;
+    let current: { upi_qr_id: string | null; upi_id: string; kind: string; regs: number } | undefined;
     let before: Record<string, string> | undefined;
     if (id) {
-      const { rows } = await db.query<Record<string, string> & { upi_qr_id: string | null; upi_id: string }>(
+      const { rows } = await db.query<Record<string, string> & { upi_qr_id: string | null; upi_id: string; kind: string; regs: number }>(
         `SELECT name, description, venue, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn",
                 coalesce(to_char(ends_on, 'YYYY-MM-DD'), '') AS "endsOn", coalesce(to_char(register_by, 'YYYY-MM-DD'), '') AS "registerBy",
                 entry_fee::text AS "entryFee", upi_id, upi_qr_id,
                 CASE WHEN registration_open THEN 'Open' ELSE 'Closed' END AS "registrationOpen",
                 CASE WHEN published THEN 'Enabled' ELSE 'Disabled' END AS published,
-                CASE WHEN jersey_enabled THEN 'Asked' ELSE 'Not asked' END AS "jerseyEnabled"
-         FROM tournaments WHERE id = $1 FOR UPDATE`,
+                CASE WHEN jersey_enabled THEN 'Asked' ELSE 'Not asked' END AS "jerseyEnabled",
+                kind, team_min_players::text AS "teamMinPlayers", team_max_players::text AS "teamMaxPlayers",
+                (SELECT count(*)::int FROM tournament_registrations r WHERE r.tournament_id = t.id) AS regs
+         FROM tournaments t WHERE id = $1 FOR UPDATE`,
         [id],
       );
       if (!rows[0]) return { error: "This tournament no longer exists." };
+      if (rows[0].regs > 0 && rows[0].kind !== kind) return { error: "Players have registered, so the tournament type can't be changed." };
       current = rows[0];
       const r = rows[0];
       before = {
         name: r.name, description: r.description, venue: r.venue, startsOn: r.startsOn, endsOn: r.endsOn, registerBy: r.registerBy,
         entryFee: rupees(Number(r.entryFee)), upiId: r.upi_id, registrationOpen: r.registrationOpen, published: r.published, jerseyEnabled: r.jerseyEnabled,
+        kind: TOURNAMENT_KIND_LABELS[r.kind as TournamentKind] ?? r.kind, teamMinPlayers: r.teamMinPlayers, teamMaxPlayers: r.teamMaxPlayers,
       };
     }
     if (fee > 0 && qr.kind === "empty" && !current?.upi_qr_id && !values.upiId) {
@@ -82,6 +99,7 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
     const params = [
       values.name, values.description, values.venue, values.startsOn, values.endsOn || null, values.registerBy || null,
       fee, values.upiId, values.registrationOpen === "on", values.published === "on", actor, bannerId, qrId, values.jerseyEnabled === "on",
+      kind, teamMin, teamMax,
     ];
 
     let tournamentId: string;
@@ -89,8 +107,9 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
       await db.query(
         `UPDATE tournaments SET name = $1, description = $2, venue = $3, starts_on = $4, ends_on = $5, register_by = $6,
                 entry_fee = $7, upi_id = $8, registration_open = $9, published = $10, updated_by = $11, updated_at = now(),
-                banner_id = coalesce($12, banner_id), upi_qr_id = coalesce($13, upi_qr_id), jersey_enabled = $14
-         WHERE id = $15`,
+                banner_id = coalesce($12, banner_id), upi_qr_id = coalesce($13, upi_qr_id), jersey_enabled = $14,
+                kind = $15, team_min_players = coalesce($16, team_min_players), team_max_players = coalesce($17, team_max_players)
+         WHERE id = $18`,
         [...params, id],
       );
       tournamentId = id;
@@ -100,10 +119,14 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
         registrationOpen: values.registrationOpen ? "Open" : "Closed",
         published: values.published ? "Enabled" : "Disabled",
         jerseyEnabled: values.jerseyEnabled ? "Asked" : "Not asked",
+        kind: TOURNAMENT_KIND_LABELS[kind],
+        teamMinPlayers: teamMin === null ? before!.teamMinPlayers : String(teamMin),
+        teamMaxPlayers: teamMax === null ? before!.teamMaxPlayers : String(teamMax),
       };
       const changes = diff(before!, after, {
         name: "Name", description: "Description", venue: "Venue", startsOn: "Starts", endsOn: "Ends", registerBy: "Register by",
         entryFee: "Entry fee", upiId: "UPI ID", registrationOpen: "Registrations", published: "Public page", jerseyEnabled: "Jersey details",
+        kind: "Type", teamMinPlayers: "Fewest players per team", teamMaxPlayers: "Most players per team",
       }) ?? {};
       if (bannerId) changes["Tournament image"] = { from: "old image", to: "new image" };
       if (qrId) changes["UPI QR"] = { from: "old image", to: "new image" };
@@ -113,8 +136,9 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
     } else {
       const { rows } = await db.query<{ id: string }>(
         `INSERT INTO tournaments (name, description, venue, starts_on, ends_on, register_by, entry_fee, upi_id,
-                                  registration_open, published, created_by, banner_id, upi_qr_id, jersey_enabled)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+                                  registration_open, published, created_by, banner_id, upi_qr_id, jersey_enabled,
+                                  kind, team_min_players, team_max_players)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, coalesce($16, 11), coalesce($17, 15)) RETURNING id`,
         params,
       );
       tournamentId = rows[0].id;
@@ -172,6 +196,51 @@ export async function setRegistrationStatus(registrationId: string, _prev: Statu
   return { saved: true };
 }
 
+// Corporate tournaments: staff confirm a team once the payment and every player's documents are
+// checked, or reject it. The team's players get the same status.
+export async function setTeamStatus(teamId: string, _prev: StatusState, formData: FormData): Promise<StatusState> {
+  const actor = await requireUser();
+  const status = String(formData.get("status") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, LIMITS.note);
+  if (!isUuid(teamId)) return { error: "This team no longer exists." };
+  if (!isRegStatus(status)) return { error: "Choose a status." };
+  if (status === "rejected" && note.length < 3) return { error: "Give a reason for rejecting, e.g. Payment not received." };
+
+  const error = await withTransaction(async (db) => {
+    const { rows } = await db.query<{ team_name: string; company_name: string; status: string; status_note: string; tournament: string }>(
+      `SELECT tm.team_name, tm.company_name, tm.status, tm.status_note, t.name AS tournament
+       FROM tournament_teams tm JOIN tournaments t ON t.id = tm.tournament_id
+       WHERE tm.id = $1 FOR UPDATE OF tm`,
+      [teamId],
+    );
+    const tm = rows[0];
+    if (!tm) return "This team no longer exists.";
+    if (tm.status === status && tm.status_note === note) return null;
+    await db.query("UPDATE tournament_teams SET status = $2, status_note = $3, updated_by = $4, updated_at = now() WHERE id = $1", [teamId, status, note, actor]);
+    await db.query(
+      "UPDATE tournament_registrations SET status = $2, status_note = $3, updated_by = $4, updated_at = now() WHERE team_id = $1",
+      [teamId, status, note, actor],
+    );
+    await writeAudit(db, {
+      customerId: null,
+      entity: "registration",
+      entityId: teamId,
+      action: "updated",
+      summary: `Team ${tm.team_name} (${tm.company_name}, ${tm.tournament}): ${REG_STATUS_LABELS[status]}${note ? ` (${note})` : ""}`,
+      changes: diff(
+        { status: REG_STATUS_LABELS[tm.status as keyof typeof REG_STATUS_LABELS] ?? tm.status, note: tm.status_note },
+        { status: REG_STATUS_LABELS[status], note },
+        { status: "Status", note: "Note" },
+      ),
+      actor,
+    });
+    return null;
+  });
+  if (error) return { error };
+  refresh();
+  return { saved: true };
+}
+
 // Quick switches on the tournament page: disable/enable the tournament (public page) or close/reopen registrations.
 export async function setTournamentSwitch(id: string, field: "published" | "registrationOpen", on: boolean): Promise<{ error: string } | void> {
   const actor = await requireUser();
@@ -216,10 +285,11 @@ export async function deleteTournament(id: string, confirmName = ""): Promise<{ 
     if (!t) return "This tournament no longer exists.";
     const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
     if (t.regs > 0 && norm(confirmName) !== norm(t.name)) return "Type the tournament name exactly to confirm.";
-    const regs = await db.query<{ aadhaar_id: string; photo_id: string; payment_proof_id: string | null }>(
-      "DELETE FROM tournament_registrations WHERE tournament_id = $1 RETURNING aadhaar_id, photo_id, payment_proof_id",
+    const regs = await db.query<{ aadhaar_id: string; photo_id: string; payment_proof_id: string | null; company_id_card_id: string | null }>(
+      "DELETE FROM tournament_registrations WHERE tournament_id = $1 RETURNING aadhaar_id, photo_id, payment_proof_id, company_id_card_id",
       [id],
     );
+    const teams = await db.query<{ payment_proof_id: string | null }>("DELETE FROM tournament_teams WHERE tournament_id = $1 RETURNING payment_proof_id", [id]);
     // Tournament logins that could only see this tournament go with it.
     await db.query(
       `DELETE FROM staff_users u WHERE u.role = 'tournament'
@@ -228,11 +298,17 @@ export async function deleteTournament(id: string, confirmName = ""): Promise<{ 
       [id],
     );
     await db.query("DELETE FROM tournaments WHERE id = $1", [id]);
-    const files = [t.banner_id, t.upi_qr_id, ...regs.rows.flatMap((r) => [r.aadhaar_id, r.photo_id, r.payment_proof_id])].filter(Boolean);
+    const files = [
+      t.banner_id, t.upi_qr_id,
+      ...regs.rows.flatMap((r) => [r.aadhaar_id, r.photo_id, r.payment_proof_id, r.company_id_card_id]),
+      ...teams.rows.map((r) => r.payment_proof_id),
+    ].filter(Boolean);
     await db.query(
       `DELETE FROM uploads WHERE id = ANY($1)
          AND NOT EXISTS (SELECT 1 FROM tournaments WHERE banner_id = uploads.id OR upi_qr_id = uploads.id)
-         AND NOT EXISTS (SELECT 1 FROM tournament_registrations WHERE aadhaar_id = uploads.id OR photo_id = uploads.id OR payment_proof_id = uploads.id)`,
+         AND NOT EXISTS (SELECT 1 FROM tournament_registrations
+                         WHERE aadhaar_id = uploads.id OR photo_id = uploads.id OR payment_proof_id = uploads.id OR company_id_card_id = uploads.id)
+         AND NOT EXISTS (SELECT 1 FROM tournament_teams WHERE payment_proof_id = uploads.id)`,
       [files],
     );
     const n = regs.rowCount ?? 0;

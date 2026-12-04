@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import { shrinkFormImages } from "@/app/components/shrinkImage";
-import { IMAGE_TYPES, LIMITS } from "@/lib/tournament-options";
+import { IMAGE_TYPES, LIMITS, TEAM_SIZE, TOURNAMENT_KINDS, TOURNAMENT_KIND_LABELS, type TournamentKind } from "@/lib/tournament-options";
 import { saveTournament, type TournamentFormState } from "./actions";
 
 const inputCls =
@@ -25,10 +25,14 @@ export type TournamentFormValues = {
   registrationOpen: boolean;
   published: boolean;
   jerseyEnabled: boolean;
+  kind: TournamentKind;
+  teamMinPlayers: number;
+  teamMaxPlayers: number;
 };
 
 // Create a tournament, or edit one when `t` is given.
-export default function TournamentForm({ t }: { t?: TournamentFormValues }) {
+// `locked`: the tournament has registrations, so it can no longer switch between open and corporate.
+export default function TournamentForm({ t, locked = false }: { t?: TournamentFormValues; locked?: boolean }) {
   const [state, dispatch, saving] = useActionState(
     async (prev: TournamentFormState, fd: FormData) => saveTournament(t?.id ?? null, prev, await shrinkFormImages(fd, ["banner", "upiQr"], 2000)),
     undefined,
@@ -38,6 +42,8 @@ export default function TournamentForm({ t }: { t?: TournamentFormValues }) {
   const v = state?.values;
   const str = (key: keyof NonNullable<typeof v>, fallback: string) => v?.[key] ?? fallback;
   const checked = (key: "registrationOpen" | "published" | "jerseyEnabled", fallback: boolean) => (v ? v[key] === "on" : fallback);
+  const [kind, setKind] = useState<TournamentKind>(t?.kind ?? "open");
+  const corporate = kind === "corporate";
 
   const preview = (set: typeof setBannerPreview) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -71,6 +77,35 @@ export default function TournamentForm({ t }: { t?: TournamentFormValues }) {
           <input name="registerBy" type="date" defaultValue={str("registerBy", t?.registerBy ?? "")} className={inputCls} />
         </Field>
       </div>
+      <fieldset className="rounded-xl border border-foreground/10 p-4">
+        <legend className="px-1 text-sm font-bold">Tournament type</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {TOURNAMENT_KINDS.map((k) => (
+            <label key={k} className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${locked ? "opacity-70" : "cursor-pointer"} ${kind === k ? "border-accent bg-accent/10" : "border-foreground/15"}`}>
+              <input type="radio" name="kind" value={k} checked={kind === k} disabled={locked && kind !== k} onChange={() => setKind(k)} className="mt-0.5 h-4 w-4 accent-accent" />
+              <span>
+                <span className="font-semibold">{TOURNAMENT_KIND_LABELS[k]}</span>
+                <span className="block text-xs text-foreground/60">
+                  {k === "open"
+                    ? "Players register one by one for the auction. Fee per player."
+                    : "A company registers its whole team in one form: employee ID and company ID card for every player. Fee per team."}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {locked && <p className="mt-2 text-xs text-foreground/60">Players have registered, so the type can&apos;t be changed.</p>}
+        {corporate && (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field label="Fewest players per team" required>
+              <input name="teamMinPlayers" type="number" required min={TEAM_SIZE.min} max={TEAM_SIZE.max} step={1} defaultValue={str("teamMinPlayers", String(t?.teamMinPlayers ?? 11))} className={inputCls} />
+            </Field>
+            <Field label="Most players per team" required>
+              <input name="teamMaxPlayers" type="number" required min={TEAM_SIZE.min} max={TEAM_SIZE.max} step={1} defaultValue={str("teamMaxPlayers", String(t?.teamMaxPlayers ?? 15))} className={inputCls} />
+            </Field>
+          </div>
+        )}
+      </fieldset>
       <Field label="Venue">
         <input name="venue" maxLength={LIMITS.venue} defaultValue={str("venue", t?.venue ?? "")} placeholder="Ground name and area" className={inputCls} />
       </Field>
@@ -81,7 +116,7 @@ export default function TournamentForm({ t }: { t?: TournamentFormValues }) {
       <fieldset className="rounded-xl border border-foreground/10 p-4">
         <legend className="px-1 text-sm font-bold">Payment</legend>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Entry fee per player (₹)" hint="0 = free">
+          <Field label={`Entry fee per ${corporate ? "team" : "player"} (₹)`} hint="0 = free">
             <input name="entryFee" type="number" min={0} step="1" inputMode="decimal" defaultValue={str("entryFee", t ? String(t.entryFee) : "")} className={inputCls} />
           </Field>
           <Field label="UPI ID" hint="Shown under the QR code">

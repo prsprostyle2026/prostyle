@@ -332,3 +332,36 @@ CREATE TABLE IF NOT EXISTS tournament_user_access (
   PRIMARY KEY (user_id, tournament_id)
 );
 CREATE INDEX IF NOT EXISTS tournament_user_access_tournament_idx ON tournament_user_access (tournament_id);
+
+-- Corporate tournaments: a company registers a whole team in one form and pays the entry fee
+-- per team. Each player still has a row in tournament_registrations, linked to the team, with
+-- their employee ID and company ID card. Staff confirm or reject the team as a whole.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'open' CHECK (kind IN ('open', 'corporate'));
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS team_min_players int NOT NULL DEFAULT 11 CHECK (team_min_players BETWEEN 1 AND 30);
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS team_max_players int NOT NULL DEFAULT 15 CHECK (team_max_players BETWEEN 1 AND 30);
+ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
+ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check
+  CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card'));
+CREATE TABLE IF NOT EXISTS tournament_teams (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tournament_id    uuid NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  company_name     text NOT NULL,
+  team_name        text NOT NULL,
+  contact_name     text NOT NULL,
+  contact_phone    text NOT NULL,
+  contact_email    text NOT NULL DEFAULT '',
+  payment_ref      text NOT NULL DEFAULT '',
+  payment_proof_id uuid REFERENCES uploads(id),
+  status           text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected')),
+  status_note      text NOT NULL DEFAULT '',
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_by       text,
+  updated_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tournament_teams_tournament_idx ON tournament_teams (tournament_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS tournament_teams_name_idx ON tournament_teams (tournament_id, lower(company_name), lower(team_name));
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS team_id            uuid REFERENCES tournament_teams(id) ON DELETE CASCADE;
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS employee_id        text NOT NULL DEFAULT '';
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS company_id_card_id uuid REFERENCES uploads(id);
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS is_captain         boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS tournament_registrations_team_idx ON tournament_registrations (team_id);

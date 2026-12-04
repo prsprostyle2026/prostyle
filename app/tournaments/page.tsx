@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { rupees } from "@/lib/format";
-import { dateRange, getTournaments, type Tournament } from "@/lib/tournaments";
+import { dateRange, feeUnit, getTournaments, type Tournament } from "@/lib/tournaments";
 import StatusBadge from "./StatusBadge";
 
 export const metadata: Metadata = {
@@ -60,6 +60,9 @@ function TournamentCard({ t }: { t: Tournament }) {
           <div className="flex h-full items-center justify-center text-4xl font-black uppercase italic text-gold-light">Cricket</div>
         )}
         <StatusBadge t={t} className="absolute left-3 top-3 shadow" />
+        {t.kind === "corporate" && (
+          <span className="absolute right-3 top-3 rounded-full bg-gold-soft px-3 py-1 text-xs font-bold uppercase tracking-wider text-gold-dark shadow">Corporate</span>
+        )}
       </div>
       <div className="flex flex-1 flex-col p-5">
         <h2 className="text-xl font-black uppercase italic tracking-tight">{t.name}</h2>
@@ -67,7 +70,7 @@ function TournamentCard({ t }: { t: Tournament }) {
         {t.venue && <p className="mt-1 text-sm text-foreground/70">{t.venue}</p>}
         <div className="mt-auto flex items-center justify-between pt-4 text-sm">
           <span>
-            Entry: <span className="font-bold">{t.entryFee > 0 ? `${rupees(t.entryFee)} / player` : "Free"}</span>
+            Entry: <span className="font-bold">{t.entryFee > 0 ? `${rupees(t.entryFee)} / ${feeUnit(t)}` : "Free"}</span>
           </span>
           <span className="font-bold text-accent-ink group-hover:underline">{t.canRegister ? "Register →" : "Details →"}</span>
         </div>
