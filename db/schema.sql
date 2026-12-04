@@ -365,3 +365,43 @@ ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS employee_id       
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS company_id_card_id uuid REFERENCES uploads(id);
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS is_captain         boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS tournament_registrations_team_idx ON tournament_registrations (team_id);
+
+-- Player auctions for open tournaments. An auctioneer (staff, or the tournament's organiser
+-- login) runs the auction from /auction/<tournament id>; owners bid in the room. Purses and
+-- bids are in points. Only confirmed registrations go into the auction pool.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_purse      int NOT NULL DEFAULT 10000 CHECK (auction_purse > 0);
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_base_price int NOT NULL DEFAULT 100 CHECK (auction_base_price > 0);
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_increment  int NOT NULL DEFAULT 50 CHECK (auction_increment > 0);
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_min_squad  int NOT NULL DEFAULT 11 CHECK (auction_min_squad BETWEEN 0 AND 40);
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_max_squad  int NOT NULL DEFAULT 15 CHECK (auction_max_squad BETWEEN 1 AND 40);
+CREATE TABLE IF NOT EXISTS auction_teams (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tournament_id  uuid NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  name           text NOT NULL,
+  owner_name     text NOT NULL DEFAULT '',
+  owner_phone    text NOT NULL DEFAULT '',
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS auction_teams_name_idx ON auction_teams (tournament_id, lower(name));
+-- The player on the block and the highest bid so far (null when nobody is on the block).
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_player_id uuid REFERENCES tournament_registrations(id) ON DELETE SET NULL;
+-- Each player's result: available (not auctioned yet), sold (to a team, for a price) or unsold.
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS auction_status  text NOT NULL DEFAULT 'available'
+  CHECK (auction_status IN ('available', 'sold', 'unsold'));
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS auction_team_id uuid REFERENCES auction_teams(id);
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS sold_price      int;
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS sold_at         timestamptz;
+-- Every bid, so the auctioneer can undo a mis-click. The latest bid for the player on the block is the current bid.
+CREATE TABLE IF NOT EXISTS auction_bids (
+  id               bigserial PRIMARY KEY,
+  tournament_id    uuid NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  registration_id  uuid NOT NULL REFERENCES tournament_registrations(id) ON DELETE CASCADE,
+  team_id          uuid NOT NULL REFERENCES auction_teams(id) ON DELETE CASCADE,
+  amount           int NOT NULL CHECK (amount > 0),
+  actor            text NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS auction_bids_player_idx ON auction_bids (registration_id, id DESC);
+-- The latest sale or unsold call, for the big screen's SOLD / UNSOLD banner.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_last_result_id uuid REFERENCES tournament_registrations(id) ON DELETE SET NULL;
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_updated_at timestamptz;

@@ -120,6 +120,11 @@ async function Content({ params, searchParams }: {
           <h2 className="text-lg font-bold">{corporate ? `Teams (${teams.length}) · ${regs.length} players` : `Registrations (${regs.length})`}</h2>
           {regs.length > 0 && (
             <div className="flex flex-wrap gap-2">
+              {!corporate && (
+                <Link href={`/auction/${t.id}`} className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-bold text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900">
+                  Player auction
+                </Link>
+              )}
               <Link href={`/manage/tournaments/${t.id}/players`} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-bold text-accent-foreground hover:bg-accent-hover">
                 Players list
               </Link>

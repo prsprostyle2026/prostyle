@@ -82,3 +82,7 @@ export const MAX_TEAM_UPLOAD_BYTES = 38 * 1024 * 1024;
 // Field names of the team form. Player fields are numbered from 0: p0_name, p0_aadhaar...
 export const teamField = (i: number, key: string) => `p${i}_${key}`;
 export const TEAM_FILE_FIELDS = ["aadhaar", "idCard", "photo"] as const;
+
+// ---- Player auctions (open tournaments). Purses and bids are in points. ----
+export const points = (n: number) => `${n.toLocaleString("en-IN")} pts`;
+export const AUCTION_LIMITS = { teamName: 60, ownerName: 100, maxPoints: 10_000_000, maxTeams: 30 };

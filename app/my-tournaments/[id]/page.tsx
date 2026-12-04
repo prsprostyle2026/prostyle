@@ -106,6 +106,11 @@ async function Content({ params, searchParams }: {
 
         <div className="mt-8 flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-bold">{corporate ? "Registered teams" : "Registered players"}</h2>
+          {regs.length > 0 && !corporate && (
+            <Link href={`/auction/${t.id}`} className="ml-auto rounded-lg bg-accent px-3 py-1.5 text-sm font-bold text-accent-foreground hover:bg-accent-hover">
+              Player auction
+            </Link>
+          )}
           {regs.length > 0 && (
             <a href={`/my-tournaments/${t.id}/export`} className="rounded-lg border border-foreground/15 px-3 py-1.5 text-sm font-semibold hover:bg-foreground/5">
               Download CSV
