@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import type { AuctionPlayer, AuctionState, AuctionTeam } from "@/lib/auction";
-import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, points } from "@/lib/tournament-options";
+import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, points, regNoQuery } from "@/lib/tournament-options";
 import { editResult, placeBid, putOnBlock, sellPlayer, undoBid, undoResult, unsoldPlayer, withdrawPlayer, type AuctionResult } from "../actions";
 import TeamLogo from "./TeamLogo";
 
@@ -83,6 +83,7 @@ function Block({ s, current, pending, run }: { s: AuctionState; current: Auction
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest">On the block</span>
+              {current.regNo !== null && <RegNo n={current.regNo} dark />}
               <span className="rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-neutral-950">{current.role}</span>
               {current.status === "unsold" && <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest">2nd round</span>}
             </p>
@@ -246,11 +247,20 @@ function NextPlayer({ s, available, unsold, pending, run }: {
   const [role, setRole] = useState("");
   const [q, setQ] = useState("");
   const [showUnsold, setShowUnsold] = useState(false);
+  const [byNo, setByNo] = useState("");
   const list = showUnsold ? unsold : available;
-  const shown = useMemo(
-    () => list.filter((p) => (!role || p.role === role) && (!q || p.name.toLowerCase().includes(q.toLowerCase()))),
-    [list, role, q],
-  );
+  const shown = useMemo(() => {
+    const no = regNoQuery(q);
+    return list.filter((p) => (!role || p.role === role) && (!q || (no !== null ? p.regNo === no : p.name.toLowerCase().includes(q.toLowerCase()))));
+  }, [list, role, q]);
+  // Put up a player by registration number, the way they're usually called out.
+  const putUpByNo = () => {
+    const no = regNoQuery(byNo);
+    const p = no === null ? undefined : s.players.find((x) => x.regNo === no);
+    if (!p) return alert(no === null ? "Type a registration number, e.g. 12." : `No confirmed player has registration number #${no}.`);
+    if (p.status === "sold") return alert(`#${no} ${p.name} is already sold.`);
+    run(() => putOnBlock(s.tournamentId, p.id), () => setByNo(""));
+  };
   const last = s.players.find((p) => p.id === s.lastResultId);
   const lastTeam = last?.teamId ? s.teams.find((t) => t.id === last.teamId) : null;
 
@@ -289,6 +299,28 @@ function NextPlayer({ s, available, unsold, pending, run }: {
             Random unsold ({unsold.length})
           </button>
         </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            putUpByNo();
+          }}
+          className="mt-3 flex max-w-sm items-center gap-2"
+        >
+          <label className="flex flex-1 items-center gap-2 rounded-xl border border-foreground/15 bg-background px-3 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30">
+            <span className="text-lg font-black text-foreground/40">#</span>
+            <input
+              value={byNo}
+              onChange={(e) => setByNo(e.target.value)}
+              inputMode="numeric"
+              placeholder="Registration number"
+              aria-label="Registration number"
+              className="min-w-0 flex-1 bg-transparent py-2.5 text-sm font-semibold outline-none"
+            />
+          </label>
+          <button type="submit" disabled={pending || !byNo.trim()} className="rounded-xl bg-foreground px-4 py-2.5 text-sm font-bold text-background hover:opacity-85 disabled:opacity-40">
+            Put up
+          </button>
+        </form>
         {available.length === 0 && unsold.length === 0 && (
           <p className="mt-3 text-sm font-semibold text-green-700 dark:text-green-400">Every player has been sold. The auction is complete.</p>
         )}
@@ -309,7 +341,7 @@ function NextPlayer({ s, available, unsold, pending, run }: {
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search name"
+            placeholder="Search name or #no"
             aria-label="Search players"
             className="min-w-40 flex-1 rounded-lg border border-foreground/15 bg-background px-3 py-1.5 text-sm outline-none focus:border-accent sm:max-w-xs"
           />
@@ -323,7 +355,9 @@ function NextPlayer({ s, available, unsold, pending, run }: {
                 {/* eslint-disable-next-line @next/next/no-img-element -- private uploaded photo */}
                 <img src={p.photoUrl} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-full object-cover" />
                 <div className="min-w-0 flex-1 text-sm">
-                  <p className="truncate font-bold">{p.name}</p>
+                  <p className="truncate font-bold">
+                    {p.regNo !== null && <RegNo n={p.regNo} />} {p.name}
+                  </p>
                   <p className="truncate text-xs text-foreground/60">{p.role}</p>
                 </div>
                 <button
@@ -357,6 +391,7 @@ function Squads({ s, pending, run }: { s: AuctionState; pending: boolean; run: R
         {/* eslint-disable-next-line @next/next/no-img-element -- private uploaded photo */}
         <img src={p.photoUrl} alt="" loading="lazy" className="h-8 w-8 shrink-0 rounded-full object-cover" />
         <span className="min-w-0 flex-1 truncate text-sm">
+          {p.regNo !== null && <span className="mr-1 text-xs font-bold tabular-nums text-foreground/50">#{p.regNo}</span>}
           <span className="font-semibold">{p.name}</span> <span className="text-xs text-foreground/50">{p.role}</span>
         </span>
         {p.status === "sold" && <span className="text-sm font-bold tabular-nums">{points(p.price ?? 0)}</span>}
@@ -410,7 +445,7 @@ function ResultEditor({ s, p, pending, run, onClose }: { s: AuctionState; p: Auc
   const team: AuctionTeam | undefined = s.teams.find((t) => t.id === teamId);
   return (
     <div className="my-2 space-y-3 rounded-xl border border-accent/50 bg-accent/5 p-3 text-sm">
-      <p className="font-bold">{p.name}</p>
+      <p className="font-bold">{p.regNo !== null && `#${p.regNo} `}{p.name}</p>
       <div className="inline-flex rounded-lg border border-foreground/15 p-0.5">
         {(["sold", "unsold"] as const).map((x) => (
           <button
@@ -465,6 +500,17 @@ function ResultEditor({ s, p, pending, run, onClose }: { s: AuctionState; p: Auc
         </button>
       </div>
     </div>
+  );
+}
+
+function RegNo({ n, dark }: { n: number; dark?: boolean }) {
+  return (
+    <span
+      title="Registration number"
+      className={`inline-block rounded-md px-1.5 py-0.5 align-middle text-[11px] font-black tabular-nums ${dark ? "bg-white text-neutral-950" : "bg-foreground text-background"}`}
+    >
+      #{n}
+    </span>
   );
 }
 

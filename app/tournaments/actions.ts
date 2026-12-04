@@ -10,7 +10,7 @@ import {
 import { type CheckedFile, readUpload, saveUpload } from "@/lib/uploads";
 
 export type RegisterState =
-  | { ok: true; name: string; tournament: string }
+  | { ok: true; name: string; tournament: string; regNo?: number }
   | { ok: false; error: string; values: Record<string, string> }
   | undefined;
 
@@ -69,10 +69,11 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
 
   try {
     return await withTransaction(async (db) => {
+      // FOR UPDATE: registrations for one tournament go one at a time, so each gets the next number.
       const { rows } = await db.query<{ name: string; entry_fee: string; can_register: boolean; jersey_enabled: boolean; kind: string }>(
         `SELECT name, entry_fee, jersey_enabled, kind,
                 (registration_open AND published AND coalesce(register_by, ${startSql("tournaments")}) >= (now() AT TIME ZONE 'Asia/Kolkata')::date) AS can_register
-         FROM tournaments WHERE id = $1 FOR SHARE`,
+         FROM tournaments WHERE id = $1 FOR UPDATE`,
         [tournamentId],
       );
       const t = rows[0];
@@ -98,17 +99,19 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
       const aadhaarId = await saveUpload(db, "aadhaar", aadhaar);
       const photoId = await saveUpload(db, "player_photo", photo);
       const proofId = paid && paymentProof.kind === "file" ? await saveUpload(db, "payment_proof", paymentProof) : null;
-      await db.query(
+      const inserted = await db.query<{ reg_no: number }>(
         `INSERT INTO tournament_registrations (tournament_id, player_name, phone, email, aadhaar_id, photo_id, payment_ref, payment_proof_id,
-           player_role, batting_style, bowling_style, city, jersey_size, jersey_name, jersey_number, previous_team, achievements)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+           player_role, batting_style, bowling_style, city, jersey_size, jersey_name, jersey_number, previous_team, achievements, reg_no)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+                 (SELECT coalesce(max(reg_no), 0) + 1 FROM tournament_registrations WHERE tournament_id = $1))
+         RETURNING reg_no`,
         [
           tournamentId, values.playerName, phone, values.email, aadhaarId, photoId, paid ? values.paymentRef : "", proofId,
           values.playerRole, values.battingStyle, values.bowlingStyle, values.city,
           values.jerseySize, values.jerseyName, values.jerseyNumber, values.previousTeam, values.achievements,
         ],
       );
-      return { ok: true as const, name: values.playerName, tournament: t.name };
+      return { ok: true as const, name: values.playerName, tournament: t.name, regNo: inserted.rows[0].reg_no };
     });
   } catch (err) {
     // Two submissions at the same moment: the unique index catches the second one.

@@ -40,6 +40,13 @@ export default function RegisterForm({
   if (state?.ok) {
     return (
       <SuccessCard title={`You're registered${state.name ? `, ${state.name}` : ""}!`}>
+        {state.regNo && (
+          <span className="mb-3 block">
+            Your registration number is{" "}
+            <span className="inline-block rounded-lg bg-foreground px-3 py-1 text-lg font-black tabular-nums text-background">#{state.regNo}</span>
+            <span className="mt-1 block text-xs">Keep it handy: it&apos;s how you&apos;re called at the player auction.</span>
+          </span>
+        )}
         We&apos;ve received your registration{state.tournament ? ` for ${state.tournament}` : ""}.{" "}
         {entryFee > 0 ? "We'll check your payment and confirm by phone or WhatsApp." : "We'll confirm by phone or WhatsApp."}
       </SuccessCard>

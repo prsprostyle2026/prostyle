@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
-import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, REG_STATUS_LABELS, REG_STATUSES, type RegStatus } from "@/lib/tournament-options";
+import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, REG_STATUS_LABELS, REG_STATUSES, type RegStatus, regNoQuery } from "@/lib/tournament-options";
 import { whenLabel, getRegistrations, getTournament, type Registration } from "@/lib/tournaments";
 import PrintButton from "../../../../components/PrintButton";
 import { PageTitle, btn } from "../../../../tournaments/ui";
@@ -53,12 +53,18 @@ async function Content({ params, searchParams }: {
   const sort: Sort = SORTS.some((s) => s.key === one(sp.sort)) ? (one(sp.sort) as Sort) : "registered";
   const q = one(sp.q).trim().slice(0, 60);
 
-  const number = new Map(regs.map((r, i) => [r.id, i + 1])); // registration order, shown as #
+  // Registration number (open tournaments), else the registration order; shown as #.
+  const number = new Map(regs.map((r, i) => [r.id, r.regNo ?? i + 1]));
+  const wanted = regNoQuery(q);
   const byStatus = regs.filter((r) => (status === "all" ? true : status === "active" ? r.status !== "rejected" : r.status === status));
   const needle = q.toLowerCase();
   const players = byStatus
     .filter((r) => !role || r.playerRole === role)
-    .filter((r) => !needle || [r.playerName, r.phone, r.city, r.previousTeam, r.teamName, r.companyName, r.employeeId].some((x) => x.toLowerCase().includes(needle)))
+    .filter((r) =>
+      !needle ||
+      (wanted !== null && number.get(r.id) === wanted) ||
+      [r.playerName, r.phone, r.city, r.previousTeam, r.teamName, r.companyName, r.employeeId].some((x) => x.toLowerCase().includes(needle)),
+    )
     .sort(sorter(sort, number));
 
   const href = (change: Record<string, string>) => {
@@ -132,7 +138,7 @@ async function Content({ params, searchParams }: {
             </label>
             <label className="block min-w-48 flex-1 space-y-1 sm:max-w-xs">
               <span className="block text-xs font-medium text-foreground/70">Search</span>
-              <input name="q" defaultValue={q} placeholder={corporate ? "Name, mobile, team, company or employee ID" : "Name, mobile, city or team"} className={`${selectCls} w-full`} />
+              <input name="q" defaultValue={q} placeholder={corporate ? "Name, mobile, team, company or employee ID" : "Reg. no, name, mobile, city or team"} className={`${selectCls} w-full`} />
             </label>
             <button type="submit" className="rounded-md bg-accent px-4 py-2 text-sm font-bold text-accent-foreground hover:bg-accent-hover">
               Show
@@ -175,7 +181,7 @@ async function Content({ params, searchParams }: {
           </div>
         )}
         <p className="mt-3 text-xs text-foreground/60 print:hidden">
-          # is the registration order. Confirm or reject players on the{" "}
+          # is the player&apos;s registration number. Confirm or reject players on the{" "}
           <Link href={`/manage/tournaments/${t.id}`} className="font-semibold text-accent-ink hover:underline">tournament page</Link>.
         </p>
       </main>

@@ -41,6 +41,7 @@ export type AuctionTeam = {
 
 export type AuctionPlayer = {
   id: string;
+  regNo: number | null; // registration number, used to find players at the auction
   name: string;
   photoUrl: string;
   role: string;
@@ -118,13 +119,13 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
 
   const playerRows = (
     await db.query<Omit<AuctionPlayer, "photoUrl"> & { photoId: string }>(
-      `SELECT r.id, r.player_name AS name, r.photo_id AS "photoId", r.player_role AS role, r.batting_style AS batting,
+      `SELECT r.id, r.reg_no AS "regNo", r.player_name AS name, r.photo_id AS "photoId", r.player_role AS role, r.batting_style AS batting,
               r.bowling_style AS bowling, r.city, r.previous_team AS "previousTeam", r.achievements,
               r.auction_status AS status, r.auction_team_id AS "teamId", r.sold_price AS price, r.sold_at::text AS "soldAt"
        FROM tournament_registrations r
        WHERE r.tournament_id = $1 AND r.team_id IS NULL
          AND (r.status = 'confirmed' OR r.auction_status = 'sold' OR r.id = $2)
-       ORDER BY r.created_at`,
+       ORDER BY r.reg_no, r.created_at`,
       [tournamentId, t.player],
     )
   ).rows;

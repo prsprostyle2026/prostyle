@@ -96,3 +96,9 @@ export const startSql = (t: string) => `coalesce(${t}.starts_on, ${t}.start_mont
 export const endSql = (t: string) => `coalesce(${t}.ends_on, ${t}.starts_on, ${t}.start_month + (${t}.start_week - 1) * 7 + 6)`;
 // Week of the month a day falls in (days 22 onwards count as the 4th week).
 export const weekOfMonth = (day: number) => Math.min(4, Math.ceil(day / 7));
+
+// A search for a registration number: "12" or "#12" gives 12, anything else null.
+export function regNoQuery(q: string): number | null {
+  const m = q.trim().match(/^#?\s*(\d{1,5})$/);
+  return m ? Number(m[1]) : null;
+}

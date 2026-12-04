@@ -69,6 +69,7 @@ export async function getTournament(id: string, { includeHidden = false } = {}):
 
 export type Registration = {
   id: string;
+  regNo: number | null; // 1, 2, 3... per open tournament; null for corporate team players
   playerName: string;
   phone: string;
   email: string;
@@ -111,7 +112,7 @@ export async function getRegistrations(tournamentId: string): Promise<Registrati
       aadhaarId: string; photoId: string; paymentProofId: string | null; companyIdCardId: string | null;
     }
   >(
-    `SELECT r.id, r.player_name AS "playerName", r.phone, r.email, r.aadhaar_id AS "aadhaarId",
+    `SELECT r.id, r.reg_no AS "regNo", r.player_name AS "playerName", r.phone, r.email, r.aadhaar_id AS "aadhaarId",
             a.content_type = 'application/pdf' AS "aadhaarIsPdf", r.photo_id AS "photoId",
             r.payment_ref AS "paymentRef", r.payment_proof_id AS "paymentProofId",
             coalesce(pp.content_type = 'application/pdf', false) AS "paymentProofIsPdf", r.status, r.status_note AS "statusNote",
@@ -131,7 +132,7 @@ export async function getRegistrations(tournamentId: string): Promise<Registrati
      LEFT JOIN uploads ic ON ic.id = r.company_id_card_id
      LEFT JOIN tournament_teams tm ON tm.id = r.team_id
      WHERE r.tournament_id = $1
-     ORDER BY tm.created_at NULLS FIRST, r.created_at, r.is_captain DESC`,
+     ORDER BY tm.created_at NULLS FIRST, r.reg_no, r.created_at, r.is_captain DESC`,
     [tournamentId],
   );
   return rows.map(({ aadhaarId, photoId, paymentProofId, companyIdCardId, ...r }) => ({

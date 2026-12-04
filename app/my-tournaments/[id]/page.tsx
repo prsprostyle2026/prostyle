@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireTournamentUser } from "@/lib/auth";
-import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, REG_STATUSES, REG_STATUS_LABELS, type RegStatus } from "@/lib/tournament-options";
+import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, REG_STATUSES, REG_STATUS_LABELS, type RegStatus, regNoQuery } from "@/lib/tournament-options";
 import { canSeeTournament, getAllowedTournamentIds } from "@/lib/tournament-users";
 import { getRegistrations, getTeams, getTournament } from "@/lib/tournaments";
 import RegistrationCard from "../../components/RegistrationCard";
@@ -46,11 +46,14 @@ async function Content({ params, searchParams }: {
   const role = (PLAYER_ROLES as readonly string[]).includes(String(sp.role)) ? String(sp.role) : null;
   const status = (REG_STATUSES as readonly string[]).includes(String(sp.status)) ? (String(sp.status) as RegStatus) : null;
   const q = String(sp.q ?? "").trim().toLowerCase().slice(0, 60);
+  const wantedNo = regNoQuery(q);
   const shown = regs.filter(
     (r) =>
       (!role || r.playerRole === role) &&
       (!status || r.status === status) &&
-      (!q || [r.playerName, r.phone, r.city, r.previousTeam, r.teamName, r.companyName].some((v) => v.toLowerCase().includes(q))),
+      (!q ||
+        (wantedNo !== null && r.regNo === wantedNo) ||
+        [r.playerName, r.phone, r.city, r.previousTeam, r.teamName, r.companyName].some((v) => v.toLowerCase().includes(q))),
   );
   const pool = regs.filter((r) => r.status !== "rejected");
   const href = (next: { role?: string | null; status?: string | null }) => {
@@ -141,7 +144,7 @@ async function Content({ params, searchParams }: {
                 name="q"
                 type="search"
                 defaultValue={q}
-                placeholder="Search name, mobile, city or team"
+                placeholder="Search reg. no, name, mobile, city or team"
                 aria-label="Search players"
                 className="min-w-0 flex-1 rounded-md border border-foreground/15 bg-background px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
               />

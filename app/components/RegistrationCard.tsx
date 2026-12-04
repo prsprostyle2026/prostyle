@@ -17,7 +17,14 @@ export default function RegistrationCard({ r, n, inTeam = false, children }: { r
         </a>
         <div className="min-w-0 flex-1 space-y-1 text-sm">
           <p className="text-base font-bold">
-            <span className="text-foreground/40">{n}.</span> {r.playerName}
+            {r.regNo !== null ? (
+              <span className="mr-1.5 inline-block rounded-md bg-foreground px-1.5 py-0.5 align-middle text-xs font-black tabular-nums text-background" title="Registration number">
+                #{r.regNo}
+              </span>
+            ) : (
+              <span className="text-foreground/40">{n}. </span>
+            )}
+            {r.playerName}
             {r.isCaptain && <span className="ml-2 inline-block rounded-full bg-gold-soft px-2.5 py-0.5 align-middle text-xs font-bold text-gold-dark">Captain</span>}
             {!inTeam && <span className={`ml-2 inline-block rounded-full px-2.5 py-0.5 align-middle text-xs font-bold ${badge}`}>{REG_STATUS_LABELS[r.status]}</span>}
           </p>

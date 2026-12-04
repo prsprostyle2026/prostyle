@@ -140,7 +140,12 @@ function OnTheBlock({ p, s, leader }: { p: AuctionPlayer; s: AuctionState; leade
         )}
       </div>
       <div className="min-w-0">
-        <span className="inline-block rounded-full bg-gold px-4 py-1.5 text-sm font-black uppercase tracking-[0.2em] text-neutral-950">{p.role}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          {p.regNo !== null && (
+            <span className="rounded-xl bg-white px-4 py-1 text-2xl font-black tabular-nums text-neutral-950" title="Registration number">#{p.regNo}</span>
+          )}
+          <span className="inline-block rounded-full bg-gold px-4 py-1.5 text-sm font-black uppercase tracking-[0.2em] text-neutral-950">{p.role}</span>
+        </div>
         <h1 className="mt-5 text-6xl font-black uppercase italic leading-[0.95] tracking-tight lg:text-8xl">{p.name}</h1>
         <dl className="mt-6 grid max-w-2xl grid-cols-2 gap-4">
           <Stat label="Batting">{p.batting}</Stat>
@@ -182,7 +187,10 @@ function Result({ p, team }: { p: AuctionPlayer; team: AuctionTeam | null }) {
           </>
         )}
       </div>
-      <p className="mt-8 text-6xl font-black uppercase italic tracking-tight">{p.name}</p>
+      <p className="mt-8 text-6xl font-black uppercase italic tracking-tight">
+        {p.regNo !== null && <span className="mr-4 text-white/50 not-italic tabular-nums">#{p.regNo}</span>}
+        {p.name}
+      </p>
       {sold ? (
         <>
           <p className="mt-6 -rotate-2 rounded-2xl bg-green-600 px-12 py-3 text-7xl font-black uppercase tracking-[0.2em] shadow-2xl shadow-green-600/40">Sold</p>

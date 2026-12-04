@@ -316,8 +316,6 @@ ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS jersey_number  tex
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS previous_team  text NOT NULL DEFAULT '';
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS achievements   text NOT NULL DEFAULT '';
 -- Payment screenshot uploaded by the player (staff-only), and a per-tournament switch for the jersey questions.
-ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
-ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof'));
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS payment_proof_id uuid REFERENCES uploads(id);
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS jersey_enabled boolean NOT NULL DEFAULT true;
 
@@ -339,9 +337,6 @@ CREATE INDEX IF NOT EXISTS tournament_user_access_tournament_idx ON tournament_u
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'open' CHECK (kind IN ('open', 'corporate'));
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS team_min_players int NOT NULL DEFAULT 11 CHECK (team_min_players BETWEEN 1 AND 30);
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS team_max_players int NOT NULL DEFAULT 15 CHECK (team_max_players BETWEEN 1 AND 30);
-ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
-ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check
-  CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card'));
 CREATE TABLE IF NOT EXISTS tournament_teams (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tournament_id    uuid NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
@@ -415,8 +410,20 @@ UPDATE tournaments SET start_month = date_trunc('month', starts_on)::date, start
   WHERE start_month IS NULL AND starts_on IS NOT NULL;
 ALTER TABLE tournaments ALTER COLUMN starts_on DROP NOT NULL;
 
--- Auction team logos (public, like tournament banners: shown on the auction big screen).
+-- Every kind of upload. Kept in one place: re-running this file re-applies it, so an older, shorter
+-- list here would reject files already stored. Team logos are public, like tournament banners.
 ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
 ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check
   CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card', 'team_logo'));
 ALTER TABLE auction_teams ADD COLUMN IF NOT EXISTS logo_id uuid REFERENCES uploads(id);
+
+-- Registration number for players of open (auction) tournaments: 1, 2, 3... per tournament, in the
+-- order they registered. Used to find players at the auction. Never reused; corporate team
+-- players don't get one.
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS reg_no int;
+UPDATE tournament_registrations r SET reg_no = n.rn
+  FROM (SELECT id, row_number() OVER (PARTITION BY tournament_id ORDER BY created_at, id) AS rn
+        FROM tournament_registrations WHERE team_id IS NULL) n
+  WHERE r.id = n.id AND r.reg_no IS NULL
+    AND NOT EXISTS (SELECT 1 FROM tournament_registrations x WHERE x.tournament_id = r.tournament_id AND x.reg_no IS NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS tournament_registrations_reg_no_idx ON tournament_registrations (tournament_id, reg_no);

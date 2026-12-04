@@ -34,12 +34,12 @@ export function registrationsCsv(t: Tournament, regs: Registration[], teams: Tea
 
   const rows: (string | number)[][] = [
     [
-      "#", "Player name", "Player type", "Batting", "Bowling", "Date of birth", "Age", "City / area", "Current / previous team",
+      "Reg no", "Player name", "Player type", "Batting", "Bowling", "Date of birth", "Age", "City / area", "Current / previous team",
       "Achievements", ...jerseyHead, "Mobile", "Email", "UTR", "Payment screenshot",
       "Status", "Note", "Registered (IST)", "Checked by",
     ],
     ...regs.map((r, i) => [
-      i + 1, r.playerName, r.playerRole, r.battingStyle, r.bowlingStyle, r.dateOfBirth ?? "", r.age ?? "", r.city, r.previousTeam,
+      r.regNo ?? i + 1, r.playerName, r.playerRole, r.battingStyle, r.bowlingStyle, r.dateOfBirth ?? "", r.age ?? "", r.city, r.previousTeam,
       r.achievements, ...jerseyCells(r), r.phone, r.email, r.paymentRef,
       r.paymentProofUrl ? "Uploaded" : "", REG_STATUS_LABELS[r.status], r.statusNote, r.createdAt, r.updatedBy ?? "",
     ]),
