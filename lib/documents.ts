@@ -152,7 +152,7 @@ export type PaymentRecord = {
   voidReason: string | null;
   voidedBy: string | null;
   voidedAt: string | null;
-  balanceAfter: number | null; // null when voided
+  balanceAfter: number | null; // customer's total pending (all bills − all payments); null when voided
 };
 
 export async function getPayment(id: string): Promise<PaymentRecord | null> {
@@ -162,10 +162,12 @@ export async function getPayment(id: string): Promise<PaymentRecord | null> {
             p.amount::float8 AS amount, to_char(p.paid_on, 'YYYY-MM-DD') AS "paidOn", p.method, p.note,
             p.received_by AS "receivedBy", p.created_by AS "createdBy", ${IST("p.created_at")} AS "createdAt",
             p.voided_at IS NOT NULL AS voided, p.void_reason AS "voidReason", p.voided_by AS "voidedBy",
-            ${IST("p.voided_at")} AS "voidedAt", l.balance::float8 AS "balanceAfter"
+            ${IST("p.voided_at")} AS "voidedAt",
+            -- All Invoices + Customer Bills (and opening balance) minus everything paid, whatever the dates.
+            CASE WHEN p.voided_at IS NULL THEN cb.pending::float8 END AS "balanceAfter"
      FROM customer_payments p
      JOIN customers c ON c.id = p.customer_id
-     LEFT JOIN customer_ledger l ON l.entry_id = p.id AND l.kind = 'payment'
+     JOIN customer_balances cb ON cb.customer_id = p.customer_id
      WHERE p.id = $1`,
     [id],
   );
