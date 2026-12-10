@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { rupees } from "@/lib/format";
 import { Icon } from "../ui";
+import UpiActions from "./UpiActions";
 
 export const inputCls =
   "w-full rounded-lg border border-foreground/15 bg-background px-3 py-2.5 text-sm shadow-sm outline-none transition placeholder:text-foreground/35 focus:border-accent focus:ring-2 focus:ring-accent/30";
@@ -22,16 +23,13 @@ export function Field({ label, required, hint, children }: { label: string; requ
 }
 
 // The UPI QR, UPI ID and pay button for the entry fee.
-export function PaymentPanel({ entryFee, unit, upiId, upiQrUrl, tournamentName }: {
+export function PaymentPanel({ entryFee, unit, upiId, upiQrUrl }: {
   entryFee: number;
   unit: "player" | "team";
   upiId: string;
   upiQrUrl: string | null;
   tournamentName: string;
 }) {
-  const upiLink = upiId
-    ? `upi://pay?${new URLSearchParams({ pa: upiId, pn: "Prostyle Sports Wear", am: entryFee.toFixed(2), cu: "INR", tn: tournamentName.slice(0, 50) })}`
-    : null;
   return (
     <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
       {upiQrUrl && (
@@ -49,11 +47,7 @@ export function PaymentPanel({ entryFee, unit, upiId, upiQrUrl, tournamentName }
             <span className="select-all font-mono font-bold">{upiId}</span>
           </p>
         )}
-        {upiLink && (
-          <a href={upiLink} className="flex w-full items-center justify-center gap-2 rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-bold text-white sm:hidden">
-            Pay with a UPI app <Icon name="arrow" className="h-4 w-4" />
-          </a>
-        )}
+        {(upiId || upiQrUrl) && <UpiActions upiId={upiId} upiQrUrl={upiQrUrl} />}
         <p className="text-xs text-neutral-600">Take a screenshot of the success screen; you&apos;ll upload it in the next step.</p>
       </div>
     </div>
