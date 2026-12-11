@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Prostyle Sports Wear
 
-## Getting Started
+The Prostyle website and staff app.
 
-First, run the development server:
+- **Public site:** home page, products, design catalogue, size guide, cricket tournaments (with online registration), about, privacy policy and the wholesale enquiry form.
+- **Staff app** (sign-in required): bills and invoices, customers, payments, enquiries, reports, tournaments and the player auction.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Built with Next.js and PostgreSQL.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Install Node.js 20+ and PostgreSQL, then run `npm install`.
+2. Create `.env.local` in this folder:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```
+   DATABASE_URL=postgres://user:password@localhost:5432/prostyle
+   AUTH_SECRET=<long random string, used to sign staff sign-in cookies>
+   SITE_URL=https://<your domain>        # public address, for Google and share previews
 
-## Learn More
+   # Optional: GSTIN lookup in the customer forms (Cashfree Secure ID)
+   CASHFREE_CLIENT_ID=...
+   CASHFREE_CLIENT_SECRET=...
+   CASHFREE_ENV=production               # anything else uses the Cashfree sandbox
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+3. Create or update the database tables: `npm run db:setup`. It is safe to run again after every update.
+4. Add a staff user: `npm run staff -- add <username>`. Run `npm run staff` to see the other commands.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Running
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Development:** `npm run dev`, then open http://localhost:3000.
+- **Live:** `npm run build`, then `npm run start`. Run the build again after changing code or `SITE_URL`.
 
-## Deploy on Vercel
+## Editing content
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| What | Where |
+|---|---|
+| Phone numbers, email, factory address, WhatsApp number, Instagram and Facebook links | `lib/contact.ts` |
+| Products, fabrics and product photos | `lib/catalog.ts`; photos go in `public/products/` |
+| Design catalogue images | `public/designs/` and `lib/designs.ts` |
+| Home page text, FAQ and the "10,000+ delivered" figure | `app/page.tsx` |
+| Header and footer links | `app/components/Header.tsx` and `app/components/Footer.tsx` |

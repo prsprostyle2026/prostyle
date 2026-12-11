@@ -18,12 +18,12 @@ export default function SizeGuidePage() {
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 print:max-w-none print:p-[10mm]">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.3em] text-accent-ink">Prostyle Sports Wear</p>
-          <h1 className="mt-2 text-3xl font-black uppercase italic tracking-tight sm:text-4xl">Size guide</h1>
+          <p className="text-sm font-semibold text-accent-ink">Prostyle Sports Wear</p>
+          <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Size guide</h1>
           <p className="mt-2 text-foreground/70">One chart for every sport. All measurements in inches. W = width (waist for shorts and pants), L = length.</p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
-          <Link href="/home" className="rounded-lg border border-foreground/20 px-4 py-2.5 text-sm font-semibold hover:bg-foreground/5">
+          <Link href="/products" className="rounded-lg border border-foreground/20 px-4 py-2.5 text-sm font-semibold hover:bg-foreground/5">
             ← Products
           </Link>
           <PrintButton fileName="Prostyle size guide" />

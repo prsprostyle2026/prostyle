@@ -5,6 +5,8 @@ import "./globals.css";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import PublicOnly from "./components/PublicOnly";
+import WhatsAppButton from "./components/WhatsAppButton";
+import { SITE_URL } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,8 +21,18 @@ const geistMono = Geist_Mono({
 export const viewport: Viewport = { themeColor: "#0b0b0b" };
 
 export const metadata: Metadata = {
-  title: "Prostyle Sports Wear — Coming Soon",
-  description: "Performance sportswear from Prostyle. Launching soon.",
+  metadataBase: new URL(SITE_URL),
+  // Preview shown when a link is shared on WhatsApp, Facebook and the like.
+  openGraph: {
+    siteName: "Prostyle Sports Wear",
+    type: "website",
+    locale: "en_IN",
+    images: [{ url: "/products/ps-cj.jpg", width: 1536, height: 1024, alt: "Custom cricket jersey by Prostyle Sports Wear" }],
+  },
+  twitter: { card: "summary_large_image" },
+  title: "Prostyle Sports Wear",
+  description:
+    "Custom sublimation sportswear and school uniforms, designed, printed and stitched in-house in Bengaluru and supplied wholesale.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -40,6 +52,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <PublicOnly>
             <Footer />
+            <WhatsAppButton />
           </PublicOnly>
         </Suspense>
       </body>

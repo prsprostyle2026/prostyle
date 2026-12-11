@@ -56,7 +56,7 @@ async function TournamentContent({ params }: { params: PageProps<"/tournaments/[
                 {corporate ? "Corporate championship" : "Player auction league"}
               </span>
             </div>
-            <h1 className="mt-4 text-4xl font-black uppercase italic leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">{t.name}</h1>
+            <h1 className="mt-4 text-4xl font-black capitalize leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">{t.name}</h1>
             <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/85">
               <li className="flex items-center gap-2"><Icon name="calendar" className="h-4 w-4 text-gold-light" />{whenLabel(t)}</li>
               {t.venue && <li className="flex items-center gap-2"><Icon name="pin" className="h-4 w-4 text-gold-light" />{t.venue}</li>}
@@ -81,7 +81,7 @@ async function TournamentContent({ params }: { params: PageProps<"/tournaments/[
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,38rem)] lg:gap-12">
         <div className="space-y-6 lg:sticky lg:top-24 lg:self-start">
           <section className="rounded-2xl border border-foreground/10 p-5 shadow-sm sm:p-6">
-            <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-foreground/60">Key details</h2>
+            <h2 className="text-sm font-bold text-foreground/60">Key details</h2>
             <dl className="mt-5 grid gap-5 sm:grid-cols-2">
               <Fact icon="calendar" label="When">{whenLabel(t)}</Fact>
               <Fact icon="clock" label="Register by">{shortDate(t.registerBy ?? t.firstDay)}</Fact>
@@ -97,12 +97,12 @@ async function TournamentContent({ params }: { params: PageProps<"/tournaments/[
           </section>
           {t.description && (
             <section className="rounded-2xl border border-foreground/10 p-5 shadow-sm sm:p-6">
-              <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-foreground/60">About the tournament</h2>
+              <h2 className="text-sm font-bold text-foreground/60">About the tournament</h2>
               <p className="mt-3 whitespace-pre-line leading-relaxed text-foreground/85">{t.description}</p>
             </section>
           )}
           <section className="rounded-2xl bg-neutral-950 p-5 text-white sm:p-6">
-            <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-gold-light">How registration works</h2>
+            <h2 className="text-sm font-bold text-gold-light">How registration works</h2>
             <ol className="mt-4 space-y-3">
               {steps.map((x, i) => (
                 <li key={x} className="flex items-start gap-3 text-sm text-white/85">
@@ -119,7 +119,7 @@ async function TournamentContent({ params }: { params: PageProps<"/tournaments/[
         </div>
 
         <section id="register" aria-labelledby="register-heading" className="scroll-mt-28">
-          <h2 id="register-heading" className="text-2xl font-black uppercase italic tracking-tight sm:text-3xl">
+          <h2 id="register-heading" className="text-2xl font-black tracking-tight sm:text-3xl">
             {corporate ? "Register your team" : "Register a player"}
           </h2>
           {t.canRegister ? (

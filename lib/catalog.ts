@@ -1,4 +1,4 @@
-// Product catalogue shown on the public /home page.
+// Product catalogue shown on the public /products page and the home page.
 // To list a new product or fabric, add an entry here; the page picks it up automatically.
 import { ADULT_RANGE, KIDS_RANGE, SIZE_RANGE } from "./size-chart";
 
@@ -23,6 +23,9 @@ export type Product = {
   fabrics: string[]; // names from FABRICS or SCHOOL_FABRICS
   sizes: string;
   options: string[]; // collar, sleeve, extras
+  // Photo in public/products. fit "top" keeps the top of a tall photo; "contain" shows all of it on white.
+  // Without a photo the card shows a drawing of the garment instead.
+  photo?: { src: string; fit?: "top" | "contain" };
 };
 
 // Sportswear fabrics. Sublimation only bonds with polyester, so every fabric here is polyester or a polyester blend.
@@ -38,6 +41,7 @@ export const FABRICS: Fabric[] = [
 export const PRODUCTS: Product[] = [
   {
     code: "PS-RN",
+    photo: { src: "/products/ps-rn.jpg" },
     category: "sportswear",
     name: "Round Neck T-Shirt",
     description: "All-over sublimated crew neck: the go-to for teams, events and promotions.",
@@ -47,6 +51,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-PL",
+    photo: { src: "/products/ps-pl.jpg" },
     category: "sportswear",
     name: "Polo T-Shirt",
     description: "Collared polo with a sublimated body, for corporate and club uniforms.",
@@ -56,6 +61,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-CJ",
+    photo: { src: "/products/ps-cj.jpg" },
     category: "sportswear",
     name: "Cricket Jersey",
     description: "Lightweight playing jersey with names, numbers and sponsor logos printed in.",
@@ -65,6 +71,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-FJ",
+    photo: { src: "/products/ps-fj.jpg" },
     category: "sportswear",
     name: "Football Jersey",
     description: "Breathable match jersey with names and numbers, with matching shorts.",
@@ -74,6 +81,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-KB",
+    photo: { src: "/products/ps-kb.jpg" },
     category: "sportswear",
     name: "Kabaddi Jersey",
     description: "Short, close-fitting kabaddi jersey that stays in place during raids and tackles.",
@@ -83,6 +91,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-VB",
+    photo: { src: "/products/ps-vb.jpg" },
     category: "sportswear",
     name: "Volleyball Jersey",
     description: "Light, stretchy jersey that moves with every serve, set and spike.",
@@ -92,6 +101,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-BB",
+    photo: { src: "/products/ps-bb.jpg", fit: "top" },
     category: "sportswear",
     name: "Basketball Jersey",
     description: "Longer, loose-cut sleeveless jersey with deep armholes for free movement.",
@@ -101,6 +111,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-SH",
+    photo: { src: "/products/ps-sh.jpg" },
     category: "sportswear",
     shape: "shorts",
     name: "Sports Shorts",
@@ -111,6 +122,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-TP",
+    photo: { src: "/products/ps-tp.jpg" },
     category: "sportswear",
     shape: "pants",
     name: "Track Pants",
@@ -121,6 +133,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-VN",
+    photo: { src: "/products/ps-vn.jpg" },
     category: "sportswear",
     name: "V-Neck T-Shirt",
     description: "Sporty V-neck in any design, popular for gyms, clubs and fan wear.",
@@ -130,6 +143,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     code: "PS-FS",
+    photo: { src: "/products/ps-fs.jpg" },
     category: "sportswear",
     name: "Full Sleeve Performance Tee",
     description: "Long-sleeve tee for sun protection, cycling, running and winter training.",
@@ -156,6 +170,7 @@ export const SCHOOL_FABRICS: Fabric[] = [
 export const SCHOOL_PRODUCTS: Product[] = [
   {
     code: "SU-HT",
+    photo: { src: "/products/su-ht.jpg" },
     category: "school",
     name: "House T-Shirt",
     description: "House colours with the school crest and house name, for sports day and PE: sublimated, or in cotton.",
@@ -165,6 +180,7 @@ export const SCHOOL_PRODUCTS: Product[] = [
   },
   {
     code: "SU-PE",
+    photo: { src: "/products/su-pe.jpg" },
     category: "school",
     name: "PT / Sports Uniform",
     description: "Matching t-shirt with shorts or track pants for weekly PT, in school colours.",
@@ -174,6 +190,7 @@ export const SCHOOL_PRODUCTS: Product[] = [
   },
   {
     code: "SU-TS",
+    photo: { src: "/products/su-ts.jpg" },
     category: "school",
     name: "School Track Suit",
     description: "Zip jacket and track pants for winter, sports meets and school trips.",
@@ -183,6 +200,7 @@ export const SCHOOL_PRODUCTS: Product[] = [
   },
   {
     code: "SU-SS",
+    photo: { src: "/products/su-ss.jpg" },
     category: "school",
     shape: "shirt",
     name: "School Shirt",
@@ -193,6 +211,7 @@ export const SCHOOL_PRODUCTS: Product[] = [
   },
   {
     code: "SU-TR",
+    photo: { src: "/products/su-tr.jpg", fit: "contain" },
     category: "school",
     shape: "pants",
     name: "School Trousers",
@@ -203,6 +222,7 @@ export const SCHOOL_PRODUCTS: Product[] = [
   },
   {
     code: "SU-SK",
+    photo: { src: "/products/su-sk.jpg" },
     category: "school",
     shape: "skirt",
     name: "Skirt / Pinafore",

@@ -39,7 +39,7 @@ export default function DesignGallery({ designs }: { designs: Design[] }) {
                 className="h-auto w-full transition-transform duration-300 group-hover:scale-[1.03]"
               />
               <span className="flex items-center justify-between border-t border-neutral-200 px-4 py-2.5 text-neutral-900">
-                <span className="text-sm font-black uppercase italic tracking-tight">Design {d.no}</span>
+                <span className="text-sm font-black tracking-tight">Design {d.no}</span>
                 <span className="text-xs font-semibold text-gold-dark">View</span>
               </span>
             </button>
@@ -61,7 +61,7 @@ export default function DesignGallery({ designs }: { designs: Design[] }) {
         {current && (
           <div>
             <div className="flex items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3">
-              <p className="text-lg font-black uppercase italic tracking-tight">
+              <p className="text-lg font-black tracking-tight">
                 Design {current.no} <span className="text-sm font-semibold not-italic text-neutral-500">of {designs.length}</span>
               </p>
               <button
@@ -91,7 +91,7 @@ export default function DesignGallery({ designs }: { designs: Design[] }) {
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-4 py-3">
               <p className="text-xs text-neutral-500">Any colours, names, numbers and logos.<span className="hidden sm:inline"> Use ← → to browse.</span></p>
               <Link
-                href={`/home?design=${current.no}#enquire`}
+                href={`/?design=${current.no}#enquire`}
                 className="w-full rounded-md bg-gold px-5 py-2.5 text-center text-sm font-bold uppercase tracking-wider text-black hover:bg-gold-light sm:w-auto"
               >
                 Enquire about this design

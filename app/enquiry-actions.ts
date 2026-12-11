@@ -13,7 +13,7 @@ export type EnquiryState =
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PRODUCT_NAMES = new Set([...ALL_PRODUCTS.map((p) => p.name), OTHER_PRODUCT]);
 
-// Saves a wholesale enquiry from the public /home page. Staff see it at /enquiries.
+// Saves a wholesale enquiry from the public home page (/). Staff see it at /enquiries.
 export async function submitEnquiry(_prev: EnquiryState, formData: FormData): Promise<EnquiryState> {
   const get = (k: string, max: number) => String(formData.get(k) ?? "").trim().slice(0, max);
   const values = {

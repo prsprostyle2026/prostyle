@@ -44,8 +44,8 @@ export default function AboutPage() {
       <section className="relative overflow-hidden bg-neutral-950 text-white">
         <div aria-hidden className="pointer-events-none absolute -left-32 -top-32 h-128 w-lg rounded-full bg-gold/25 blur-3xl" />
         <div className="relative mx-auto max-w-4xl px-4 py-16 sm:px-6 sm:py-24">
-          <p className="text-xs font-bold uppercase tracking-[0.3em] text-gold-light">About Prostyle</p>
-          <h1 className="mt-4 text-4xl font-black uppercase italic leading-[1.05] tracking-tight sm:text-6xl">
+          <p className="text-sm font-semibold text-gold-light">About Prostyle</p>
+          <h1 className="mt-4 text-4xl font-black leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
             Kit that makes your team <span className="text-gold-light">look like a team</span>
           </h1>
           <p className="mt-6 max-w-2xl text-base text-neutral-300 sm:text-lg">
@@ -58,8 +58,8 @@ export default function AboutPage() {
 
       {/* Story */}
       <section aria-labelledby="story-heading" className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
-        <p className="text-xs font-bold uppercase tracking-[0.3em] text-accent-ink">Who we are</p>
-        <h2 id="story-heading" className="mt-2 text-3xl font-black uppercase italic tracking-tight sm:text-4xl">
+        <p className="text-sm font-semibold text-accent-ink">Who we are</p>
+        <h2 id="story-heading" className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">
           Built for the game, made in Bengaluru
         </h2>
         <div className="mt-6 space-y-4 text-foreground/80 sm:text-lg">
@@ -83,13 +83,13 @@ export default function AboutPage() {
       {/* Values */}
       <section aria-labelledby="values-heading" className="border-y-2 border-gold bg-gold-soft text-neutral-900">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-          <h2 id="values-heading" className="text-3xl font-black uppercase italic tracking-tight sm:text-4xl">
+          <h2 id="values-heading" className="text-3xl font-black tracking-tight sm:text-4xl">
             Why teams choose us
           </h2>
           <ul className="mt-10 grid gap-8 sm:grid-cols-2">
             {VALUES.map((v) => (
               <li key={v.title}>
-                <p className="font-bold uppercase tracking-wide text-gold-dark">{v.title}</p>
+                <p className="text-lg font-bold text-gold-dark">{v.title}</p>
                 <p className="mt-2 text-neutral-700">{v.text}</p>
               </li>
             ))}
@@ -99,8 +99,8 @@ export default function AboutPage() {
 
       {/* Process */}
       <section aria-labelledby="process-heading" className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-        <p className="text-xs font-bold uppercase tracking-[0.3em] text-accent-ink">From idea to match day</p>
-        <h2 id="process-heading" className="mt-2 text-3xl font-black uppercase italic tracking-tight sm:text-4xl">
+        <p className="text-sm font-semibold text-accent-ink">From idea to match day</p>
+        <h2 id="process-heading" className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">
           How we make your kit
         </h2>
         <ol className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -120,7 +120,7 @@ export default function AboutPage() {
       <section aria-labelledby="buyers-heading" className="bg-neutral-950 text-white">
         <div className="mx-auto grid max-w-7xl gap-12 px-4 py-16 sm:px-6 lg:grid-cols-2">
           <div>
-            <h2 id="buyers-heading" className="text-xs font-bold uppercase tracking-[0.3em] text-gold-light">Who we work with</h2>
+            <h2 id="buyers-heading" className="text-2xl font-black tracking-tight">Who we work with</h2>
             <p className="mt-4 text-neutral-300">
               From a single team&apos;s jerseys to uniforms for a whole school, we handle orders for:
             </p>
@@ -131,16 +131,16 @@ export default function AboutPage() {
             </ul>
           </div>
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-[0.3em] text-gold-light">More than a manufacturer</h2>
+            <h2 className="text-2xl font-black tracking-tight">More than a manufacturer</h2>
             <p className="mt-4 text-neutral-300">
               We love the game as much as the kit. Prostyle organises cricket tournaments for players and teams, with
               online registration and live auctions, so the community we dress also gets more chances to play.
             </p>
             <Link
               href="/tournaments"
-              className="mt-6 inline-block -skew-x-12 rounded-md bg-gold px-6 py-3 text-sm font-bold uppercase tracking-wider text-black transition-colors hover:bg-gold-light"
+              className="mt-6 inline-block rounded-md bg-gold px-6 py-3 text-sm font-bold text-black transition-colors hover:bg-gold-light"
             >
-              <span className="inline-block skew-x-12">See our tournaments</span>
+              See our tournaments
             </Link>
           </div>
         </div>
@@ -150,7 +150,7 @@ export default function AboutPage() {
       <section aria-labelledby="visit-heading" className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
         <div className="grid gap-8 rounded-3xl border-2 border-accent/40 bg-accent/5 p-6 sm:p-10 lg:grid-cols-2">
           <div>
-            <h2 id="visit-heading" className="text-3xl font-black uppercase italic tracking-tight sm:text-4xl">
+            <h2 id="visit-heading" className="text-3xl font-black tracking-tight sm:text-4xl">
               Let&apos;s make your kit
             </h2>
             <p className="mt-4 text-foreground/70">
@@ -158,14 +158,14 @@ export default function AboutPage() {
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
-                href="/home#enquire"
-                className="rounded-md bg-accent px-6 py-3 text-sm font-bold uppercase tracking-wider text-accent-foreground hover:bg-accent-hover"
+                href="/#enquire"
+                className="rounded-md bg-accent px-6 py-3 text-sm font-bold text-accent-foreground hover:bg-accent-hover"
               >
                 Get a quote
               </Link>
               <a
                 href={telHref(CONTACT_PHONES[0])}
-                className="rounded-md border border-accent px-6 py-3 text-sm font-bold uppercase tracking-wider text-accent-ink hover:bg-accent/10"
+                className="rounded-md border border-accent px-6 py-3 text-sm font-bold text-accent-ink hover:bg-accent/10"
               >
                 Call us
               </a>
@@ -174,7 +174,7 @@ export default function AboutPage() {
           <div>
             <ContactDetails tone="page" />
             <div className="mt-6 text-sm">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent-ink">Factory</p>
+              <p className="text-sm font-bold">Factory</p>
               <address className="mt-2 not-italic text-foreground/80">
                 {FACTORY_ADDRESS[0]}
                 <br />

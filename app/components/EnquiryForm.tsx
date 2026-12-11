@@ -8,12 +8,12 @@ import { LIMITS, OTHER_PRODUCT } from "@/lib/enquiry-options";
 const inputCls =
   "w-full rounded-md border border-foreground/15 bg-background px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30";
 
-// Public wholesale enquiry form on /home. Saved to the database; staff follow up at /enquiries.
+// Public wholesale enquiry form on the home page (/). Saved to the database; staff follow up at /enquiries.
 export default function EnquiryForm({ groups }: { groups: { label: string; products: string[] }[] }) {
   const [state, formAction, pending] = useActionState(submitEnquiry, undefined);
   const message = useRef<HTMLTextAreaElement>(null);
 
-  // Coming from "Enquire about this design" (/home?design=17#enquire): start the message for them.
+  // Coming from "Enquire about this design" (/?design=17#enquire): start the message for them.
   useEffect(() => {
     const design = new URLSearchParams(window.location.search).get("design");
     if (isDesignNo(design) && message.current && !message.current.value) {
@@ -35,7 +35,7 @@ export default function EnquiryForm({ groups }: { groups: { label: string; produ
   const v = state?.ok === false ? state.values : undefined;
   return (
     <form action={formAction} className="space-y-3 rounded-2xl border border-foreground/10 bg-background p-5 sm:p-6">
-      <p className="text-sm font-bold uppercase tracking-[0.2em] text-accent-ink">Send an enquiry</p>
+      <p className="text-lg font-bold">Send an enquiry</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Your name" required>
           <input name="name" required maxLength={LIMITS.name} autoComplete="name" defaultValue={v?.name} className={inputCls} />
@@ -85,7 +85,7 @@ export default function EnquiryForm({ groups }: { groups: { label: string; produ
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-md bg-accent px-6 py-3 text-sm font-bold uppercase tracking-wider text-accent-foreground hover:bg-accent-hover disabled:opacity-60 sm:w-auto"
+        className="w-full rounded-md bg-accent px-6 py-3 text-sm font-bold text-accent-foreground shadow-sm hover:bg-accent-hover disabled:opacity-60 sm:w-auto"
       >
         {pending ? "Sending…" : "Send enquiry"}
       </button>
