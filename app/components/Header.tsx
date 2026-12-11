@@ -4,14 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import Logo from "./Logo";
 
-// Shop pages don't exist yet, so most of these point to "#" until they launch.
 const NAV_LINKS = [
-  { label: "Men", href: "#" },
-  { label: "Women", href: "#" },
-  { label: "Kids", href: "#" },
   { label: "Designs", href: "/designs" },
   { label: "Tournaments", href: "/tournaments" },
-  { label: "About", href: "#" },
+  { label: "About", href: "/about" },
 ];
 
 // Public site header. White bar (the logo is made for a light background) with gold accents.

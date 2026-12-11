@@ -7,7 +7,7 @@ import Logo from "./Logo";
 const COLUMNS = [
   {
     title: "Shop",
-    links: ["Men", "Women", "Kids", "New Arrivals", "Accessories"],
+    links: ["New Arrivals", "Accessories"],
   },
   {
     title: "Company",
@@ -92,7 +92,7 @@ export default function Footer() {
                 {col.links.map((label) => (
                   <li key={label}>
                     <Link
-                      href={label === "Contact" ? "/#contact" : label === "Size Guide" ? "/size-guide" : "#"}
+                      href={label === "Contact" ? "/#contact" : label === "Size Guide" ? "/size-guide" : label === "About Us" ? "/about" : "#"}
                       className="text-sm text-neutral-600 transition-colors hover:text-gold-dark"
                     >
                       {label}

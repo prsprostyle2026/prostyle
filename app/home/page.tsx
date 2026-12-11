@@ -6,7 +6,7 @@ import ContactDetails from "../components/ContactDetails";
 import EnquiryForm from "../components/EnquiryForm";
 import SizeChart, { HowToMeasure } from "../components/SizeChart";
 import { ALL_PRODUCTS, BUYERS, CATEGORIES, FABRICS, SCHOOL_FABRICS, type Fabric, type Product, type Shape } from "@/lib/catalog";
-import { CONTACT_PHONES, telHref } from "@/lib/contact";
+import { CONTACT_PHONES, FACTORY_ADDRESS, telHref } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Prostyle Sports Wear: Sublimation T-Shirt Manufacturer, Wholesale",
@@ -251,9 +251,9 @@ export default function HomePage() {
             <div className="mt-6 text-sm">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent-ink">Factory</p>
               <address className="mt-2 not-italic text-foreground/80">
-                CN 83/131, Ground Floor, Ramnaikanahalli, Kathriguppe Road,
+                {FACTORY_ADDRESS[0]}
                 <br />
-                Opp. Banashankari Bricks, Bengaluru Urban, Karnataka 562125
+                {FACTORY_ADDRESS[1]}
               </address>
             </div>
           </div>
