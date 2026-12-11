@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { Customer } from "../bill/CustomerPicker";
 import type { CustomerInput, SaveResult } from "../bill/customers";
 import { STATES } from "../bill/gst";
+import GstinInput from "../bill/GstinInput";
 import { isValidPhone, phoneKey } from "../bill/phone";
 
 type Errors = { name?: string; phone?: string; form?: string };
@@ -102,7 +103,21 @@ export default function CustomerForm({
             />
           </Field>
           <Field label="GSTIN">
-            <input className={`${inputCls} uppercase`} maxLength={15} value={form.gstin} onChange={(e) => set("gstin")(e.target.value)} />
+            <GstinInput
+              className={inputCls}
+              value={form.gstin}
+              onChange={set("gstin")}
+              onPlaceOfSupply={set("placeOfSupply")}
+              onFetched={(d) => {
+                setForm((f) => ({
+                  ...f,
+                  name: d.legalName || d.tradeName || f.name,
+                  details: d.address || f.details,
+                  placeOfSupply: d.placeOfSupply ?? f.placeOfSupply,
+                }));
+                setErrors((e) => ({ ...e, name: undefined }));
+              }}
+            />
           </Field>
           <Field label="Email">
             <input type="email" className={inputCls} value={form.email} onChange={(e) => set("email")(e.target.value)} />

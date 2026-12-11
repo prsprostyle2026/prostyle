@@ -427,3 +427,12 @@ UPDATE tournament_registrations r SET reg_no = n.rn
   WHERE r.id = n.id AND r.reg_no IS NULL
     AND NOT EXISTS (SELECT 1 FROM tournament_registrations x WHERE x.tournament_id = r.tournament_id AND x.reg_no IS NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS tournament_registrations_reg_no_idx ON tournament_registrations (tournament_id, reg_no);
+
+-- GSTIN lookups from Cashfree, kept so the same GSTIN isn't paid for twice. Reused for 30 days
+-- (see app/bill/gstin-lookup.ts); response is Cashfree's reply as received.
+CREATE TABLE IF NOT EXISTS gstin_lookups (
+  gstin      text PRIMARY KEY,
+  response   jsonb NOT NULL,
+  fetched_by text NOT NULL,
+  fetched_at timestamptz NOT NULL DEFAULT now()
+);

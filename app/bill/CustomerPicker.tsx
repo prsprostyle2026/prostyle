@@ -3,6 +3,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { deleteCustomer, listCustomers, saveCustomer } from "./customers";
 import { STATES } from "./gst";
+import GstinInput from "./GstinInput";
 import { isValidPhone, phoneKey } from "./phone";
 
 export type Customer = {
@@ -310,7 +311,22 @@ export default function CustomerPicker({ onSelect }: { onSelect: (c: Customer) =
               />
               {errors.phone && <p className="mt-1 text-xs font-medium text-danger">{errors.phone}</p>}
             </div>
-            <input className={`${inputCls} uppercase`} placeholder="GSTIN (optional)" maxLength={15} value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value })} />
+            <GstinInput
+              className={inputCls}
+              placeholder="GSTIN (optional)"
+              value={form.gstin}
+              onChange={(gstin) => setForm((f) => ({ ...f, gstin }))}
+              onPlaceOfSupply={(placeOfSupply) => setForm((f) => ({ ...f, placeOfSupply }))}
+              onFetched={(d) => {
+                setForm((f) => ({
+                  ...f,
+                  name: d.legalName || d.tradeName || f.name,
+                  details: d.address || f.details,
+                  placeOfSupply: d.placeOfSupply ?? f.placeOfSupply,
+                }));
+                setErrors((e) => ({ ...e, name: undefined }));
+              }}
+            />
             <input className={inputCls} type="email" placeholder="Email (optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             <textarea rows={2} className={inputCls} placeholder="Address (optional)" value={form.details} onChange={(e) => setForm({ ...form, details: e.target.value })} />
             <select className={inputCls} value={form.placeOfSupply} onChange={(e) => setForm({ ...form, placeOfSupply: e.target.value })}>
