@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
-import { CONTACT_EMAIL, CONTACT_PHONES, FACTORY_ADDRESS, displayPhone } from "@/lib/contact";
+import LegalPage, { Bullets, ContactBlock, Section } from "../components/LegalPage";
 
 export const metadata: Metadata = {
   title: "Privacy Policy: Prostyle Sports Wear",
@@ -13,16 +12,7 @@ const UPDATED = "11 December 2026";
 // tournament registrations, staff sign-in cookie) whenever a form changes.
 export default function PrivacyPage() {
   return (
-    <main className="flex-1">
-      <section className="bg-neutral-950 text-white">
-        <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
-          <p className="text-sm font-semibold text-gold-light">Legal</p>
-          <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">Privacy policy</h1>
-          <p className="mt-4 text-neutral-300">Last updated {UPDATED}</p>
-        </div>
-      </section>
-
-      <article className="mx-auto max-w-3xl space-y-10 px-4 py-14 leading-relaxed text-foreground/80 sm:px-6">
+    <LegalPage title="Privacy policy" updated={UPDATED}>
         <p>
           Prostyle Sports Wear (&quot;Prostyle&quot;, &quot;we&quot;, &quot;us&quot;) respects your privacy. This policy explains what
           personal information we collect through this website, why we collect it, and the choices you have. It follows
@@ -31,7 +21,7 @@ export default function PrivacyPage() {
 
         <Section title="What we collect">
           <p>We only collect what you give us through our forms:</p>
-          <ul className="list-disc space-y-2 pl-5">
+          <Bullets>
             <li>
               <strong>Wholesale enquiries:</strong> your name, mobile number, team or organisation, email address, the
               product and quantity you&apos;re interested in, and your message.
@@ -43,7 +33,7 @@ export default function PrivacyPage() {
               ID or screenshot). Corporate team registrations also include the company name, employee ID and company
               ID card of each player.
             </li>
-          </ul>
+          </Bullets>
           <p>
             We don&apos;t use advertising or tracking cookies. The only cookie this site sets is a sign-in cookie for our
             own staff.
@@ -51,7 +41,7 @@ export default function PrivacyPage() {
         </Section>
 
         <Section title="How we use it">
-          <ul className="list-disc space-y-2 pl-5">
+          <Bullets>
             <li>To reply to your enquiry, send mock-ups and quotations, and process and deliver your order.</li>
             <li>To issue GST invoices and keep the business records the law requires.</li>
             <li>
@@ -59,7 +49,7 @@ export default function PrivacyPage() {
               Player names and photos may be shown at the tournament and on the auction screen.
             </li>
             <li>To contact you about your order or registration.</li>
-          </ul>
+          </Bullets>
           <p>We don&apos;t sell your information, and we don&apos;t use it for anything you haven&apos;t shared it for.</p>
         </Section>
 
@@ -83,12 +73,12 @@ export default function PrivacyPage() {
 
         <Section title="Your rights">
           <p>You can ask us to:</p>
-          <ul className="list-disc space-y-2 pl-5">
+          <Bullets>
             <li>tell you what personal information we hold about you,</li>
             <li>correct or update it,</li>
             <li>delete it, unless we must keep it by law, or</li>
             <li>stop contacting you.</li>
-          </ul>
+          </Bullets>
           <p>Write to us at the address below and we&apos;ll respond as soon as we can.</p>
         </Section>
 
@@ -105,31 +95,8 @@ export default function PrivacyPage() {
 
         <Section title="Contact us">
           <p>For any question or request about your personal information, contact:</p>
-          <address className="rounded-2xl border border-foreground/10 bg-foreground/3 p-5 not-italic">
-            <strong className="text-foreground">Prostyle Sports Wear</strong>
-            <br />
-            {FACTORY_ADDRESS[0]}
-            <br />
-            {FACTORY_ADDRESS[1]}
-            <br />
-            Email:{" "}
-            <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-accent-ink hover:underline">
-              {CONTACT_EMAIL}
-            </a>
-            <br />
-            Phone: +91 {displayPhone(CONTACT_PHONES[0])}
-          </address>
+          <ContactBlock />
         </Section>
-      </article>
-    </main>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <h2 className="text-2xl font-black tracking-tight text-foreground">{title}</h2>
-      {children}
-    </section>
+    </LegalPage>
   );
 }

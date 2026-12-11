@@ -4,7 +4,7 @@ import { FACEBOOK_URL, FACTORY_ADDRESS, INSTAGRAM_URL } from "@/lib/contact";
 import ContactDetails from "./ContactDetails";
 import Logo from "./Logo";
 
-// "#" marks a page that doesn't exist yet (Shipping, Returns, Terms).
+// Footer link columns.
 const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: "Explore",
@@ -26,10 +26,10 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: "Policies",
     links: [
-      { label: "Shipping", href: "#" },
-      { label: "Returns", href: "#" },
+      { label: "Shipping", href: "/shipping" },
+      { label: "Returns", href: "/returns" },
       { label: "Privacy Policy", href: "/privacy" },
-      { label: "Terms of Service", href: "#" },
+      { label: "Terms of Service", href: "/terms" },
     ],
   },
 ];

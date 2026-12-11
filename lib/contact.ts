@@ -19,5 +19,5 @@ export const WHATSAPP_PHONE = CONTACT_PHONES[0];
 export const whatsappHref = (text: string) => `https://wa.me/91${WHATSAPP_PHONE}?text=${encodeURIComponent(text)}`;
 
 // Social media pages, linked from the footer. "#" until the real page addresses are added.
-export const INSTAGRAM_URL = "#";
+export const INSTAGRAM_URL = "https://www.instagram.com/prostylesportswear_/";
 export const FACEBOOK_URL = "#";

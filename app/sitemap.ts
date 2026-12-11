@@ -10,6 +10,9 @@ const PAGES: { path: string; priority: number; changeFrequency: "weekly" | "mont
   { path: "/tournaments", priority: 0.7, changeFrequency: "weekly" },
   { path: "/about", priority: 0.6, changeFrequency: "yearly" },
   { path: "/privacy", priority: 0.2, changeFrequency: "yearly" },
+  { path: "/shipping", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/returns", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/terms", priority: 0.2, changeFrequency: "yearly" },
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {
