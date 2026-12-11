@@ -6,10 +6,6 @@ import Logo from "./Logo";
 // Placeholder links ("#") until these pages and accounts exist.
 const COLUMNS = [
   {
-    title: "Shop",
-    links: ["New Arrivals", "Accessories"],
-  },
-  {
     title: "Company",
     links: ["About Us", "Careers", "Sustainability", "Press"],
   },
@@ -82,7 +78,7 @@ export default function Footer() {
           </ul>
         </div>
 
-        <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-1 lg:col-span-3">
+        <div className="grid grid-cols-2 gap-8 md:col-span-1 lg:col-span-3">
           {COLUMNS.map((col) => (
             <div key={col.title}>
               <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-gold-dark">
