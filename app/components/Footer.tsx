@@ -7,7 +7,7 @@ import Logo from "./Logo";
 const COLUMNS = [
   {
     title: "Company",
-    links: ["About Us", "Careers", "Sustainability", "Press"],
+    links: ["About Us"],
   },
   {
     title: "Support",
