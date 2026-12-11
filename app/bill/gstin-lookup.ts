@@ -71,7 +71,12 @@ function errorMessage(status: number, body: CashfreeError): string {
   }
   if (status === 401 || body.code?.startsWith("x-client")) return "Cashfree rejected the API keys. Check CASHFREE_CLIENT_ID, CASHFREE_CLIENT_SECRET and CASHFREE_ENV.";
   if (status === 429) return "Too many lookups just now. Wait a minute and try again.";
-  return "Could not fetch GSTIN details right now. Try again, or enter the details by hand.";
+  // The sandbox holds only Cashfree's test GSTINs and answers 500 for any real one.
+  if (!isProduction() && status >= 500) {
+    return "Test mode (sandbox) can only look up Cashfree's test GSTINs, such as 29AAICP2912R1ZR. Real GSTINs need live (production) keys.";
+  }
+  const reason = body.message ? ` Cashfree said: ${body.message} (${status}${body.code ? `, ${body.code}` : ""})` : ` (HTTP ${status})`;
+  return `Could not fetch GSTIN details right now.${reason}. Try again, or enter the details by hand.`;
 }
 
 export async function lookupGstin(input: string): Promise<GstinLookupResult> {
