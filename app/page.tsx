@@ -6,6 +6,7 @@ import { ALL_PRODUCTS, BUYERS, CATEGORIES, FABRICS, SCHOOL_FABRICS, type Categor
 import { CONTACT_EMAIL, CONTACT_PHONES, FACEBOOK_URL, FACTORY_ADDRESS, INSTAGRAM_URL, displayPhone, telHref } from "@/lib/contact";
 import { SITE_URL } from "@/lib/site";
 import { DESIGN_IMAGE, DESIGNS } from "@/lib/designs";
+import { DELIVERED_BEFORE_APP, formatDelivered, getDeliveredCount } from "@/lib/delivered";
 import { getTournaments } from "@/lib/tournaments";
 import ContactDetails from "./components/ContactDetails";
 import EnquiryForm from "./components/EnquiryForm";
@@ -20,11 +21,9 @@ export const metadata: Metadata = {
     "Custom sublimation jerseys, t-shirts, polos and school uniforms, designed, printed and stitched in-house in Bengaluru. Wholesale for teams, schools, companies and resellers.",
 };
 
-// Pieces delivered so far: update as the total grows. The other figures come from the catalogue.
-const DELIVERED = "10,000+";
-
-const STATS = [
-  { value: DELIVERED, label: "Garments delivered, and counting" },
+// The delivered figure is counted live from invoices and bills (lib/delivered.ts); the others come from the catalogue.
+const STATS: { value: React.ReactNode; label: string }[] = [
+  { value: <Delivered />, label: "Garments delivered, and counting" },
   { value: `${DESIGNS.length}`, label: "Ready-made designs" },
   { value: `${FABRICS.length + SCHOOL_FABRICS.length}`, label: "Fabrics to choose from" },
   { value: "1Y–4XL", label: "Sizes, kids to adults" },
@@ -140,7 +139,7 @@ export default function Home() {
               </Link>
             </div>
             <p className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-neutral-400">
-              <span className="inline-flex items-center gap-1.5"><Icon name="check" className="h-4 w-4 text-gold-light" />{DELIVERED} garments delivered</span>
+              <span className="inline-flex items-center gap-1.5"><Icon name="check" className="h-4 w-4 text-gold-light" /><Delivered /> garments delivered</span>
               <span className="inline-flex items-center gap-1.5"><Icon name="check" className="h-4 w-4 text-gold-light" />Names &amp; numbers included</span>
               <span className="inline-flex items-center gap-1.5"><Icon name="check" className="h-4 w-4 text-gold-light" />Factory-direct prices</span>
               <span className="inline-flex items-center gap-1.5"><Icon name="check" className="h-4 w-4 text-gold-light" />Delivery across India</span>
@@ -375,6 +374,19 @@ export default function Home() {
 }
 
 // Up to three tournaments still to come; nothing when none are announced (the button above still links to all).
+// The live delivered figure. Streams in; until then (or if the database is down) shows the base figure.
+function Delivered() {
+  return (
+    <Suspense fallback={formatDelivered(DELIVERED_BEFORE_APP)}>
+      <DeliveredCount />
+    </Suspense>
+  );
+}
+
+async function DeliveredCount() {
+  return formatDelivered(await getDeliveredCount());
+}
+
 async function UpcomingTournaments() {
   const upcoming = (await getTournaments()).filter((t) => !t.finished).slice(0, 3);
   if (upcoming.length === 0) return null;
