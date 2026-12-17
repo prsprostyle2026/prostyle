@@ -40,6 +40,7 @@ async function BillsContent({ searchParams }: { searchParams: PageProps<"/bills"
     { label: `Billed this month (${stats.billsThisMonth})`, value: rupees(stats.billedThisMonth) },
     { label: `Billed in range (${stats.billCount})`, value: rupees(stats.billed) },
     { label: "Collected in range", value: rupees(stats.collected) },
+    { label: "Discounts given in range", value: rupees(stats.discounts) },
   ];
 
   return (

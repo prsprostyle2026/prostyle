@@ -112,7 +112,8 @@ export type LedgerRow = {
   ref: string;
   date: string;
   debit: number;
-  credit: number;
+  credit: number; // for a payment, includes the discount
+  discount: number;
   note: string;
   balance: number;
 };
@@ -127,7 +128,7 @@ export async function getStatement(customerId: string, from: string, to: string)
     ),
     query<LedgerRow>(
       `SELECT kind, entry_id AS "entryId", doc_type AS "docType", ref, to_char(entry_date, 'YYYY-MM-DD') AS date,
-              debit::float8 AS debit, credit::float8 AS credit, note, balance::float8 AS balance
+              debit::float8 AS debit, credit::float8 AS credit, discount::float8 AS discount, note, balance::float8 AS balance
        FROM customer_ledger WHERE customer_id = $1 AND entry_date BETWEEN $2 AND $3
        ORDER BY entry_date, created_at, entry_id`,
       [customerId, from, to],
@@ -141,7 +142,8 @@ export type PaymentRecord = {
   customerId: string;
   customerName: string;
   customerPhone: string;
-  amount: number;
+  amount: number; // money received
+  discount: number; // given on top of the amount; also reduces the balance
   paidOn: string;
   method: string;
   note: string;
@@ -152,18 +154,18 @@ export type PaymentRecord = {
   voidReason: string | null;
   voidedBy: string | null;
   voidedAt: string | null;
-  balanceAfter: number | null; // customer's total pending (all bills − all payments); null when voided
+  balanceAfter: number | null; // customer's total pending (all bills − all payments and discounts); null when voided
 };
 
 export async function getPayment(id: string): Promise<PaymentRecord | null> {
   if (!isUuid(id)) return null;
   const { rows } = await query<PaymentRecord>(
     `SELECT p.id, p.customer_id AS "customerId", c.name AS "customerName", c.phone AS "customerPhone",
-            p.amount::float8 AS amount, to_char(p.paid_on, 'YYYY-MM-DD') AS "paidOn", p.method, p.note,
+            p.amount::float8 AS amount, p.discount::float8 AS discount, to_char(p.paid_on, 'YYYY-MM-DD') AS "paidOn", p.method, p.note,
             p.received_by AS "receivedBy", p.created_by AS "createdBy", ${IST("p.created_at")} AS "createdAt",
             p.voided_at IS NOT NULL AS voided, p.void_reason AS "voidReason", p.voided_by AS "voidedBy",
             ${IST("p.voided_at")} AS "voidedAt",
-            -- All Invoices + Customer Bills (and opening balance) minus everything paid, whatever the dates.
+            -- All Invoices + Customer Bills (and opening balance) minus everything paid or discounted, whatever the dates.
             CASE WHEN p.voided_at IS NULL THEN cb.pending::float8 END AS "balanceAfter"
      FROM customer_payments p
      JOIN customers c ON c.id = p.customer_id

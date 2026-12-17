@@ -31,7 +31,7 @@ async function EditPaymentContent({ params }: { params: PageProps<"/payments/[id
   const customer = await getCustomerSummary(p.customerId);
   if (!customer) notFound();
   // The customer's balance as if this payment hadn't been made, so "balance after" is right.
-  const before = Math.round((customer.pending + p.amount) * 100) / 100;
+  const before = Math.round((customer.pending + p.amount + p.discount) * 100) / 100;
 
   return (
     <>
@@ -55,7 +55,7 @@ async function EditPaymentContent({ params }: { params: PageProps<"/payments/[id
               customerId={p.customerId}
               pending={before}
               today={new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())}
-              payment={{ id: p.id, amount: p.amount, paidOn: p.paidOn, method: p.method, receivedBy: p.receivedBy, note: p.note }}
+              payment={{ id: p.id, amount: p.amount, discount: p.discount, paidOn: p.paidOn, method: p.method, receivedBy: p.receivedBy, note: p.note }}
             />
             <p className="mt-4 text-xs text-foreground/60">
               Changes are saved in the customer&apos;s history with your name.

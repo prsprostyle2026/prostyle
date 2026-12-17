@@ -42,6 +42,7 @@ async function CustomerContent({ params }: { params: PageProps<"/customers/[id]"
     },
     { label: "Paid on invoices & bills", value: rupees(customer.paidOnBills) },
     { label: "Separate payments", value: rupees(customer.payments) },
+    { label: "Total discounts given", value: rupees(customer.discounts) },
     ...(customer.openingBalance !== 0 ? [{ label: "Opening balance (included above)", value: balanceLabel(customer.openingBalance) }] : []),
   ];
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
@@ -189,6 +190,7 @@ async function CustomerContent({ params }: { params: PageProps<"/customers/[id]"
                       <span className={`font-semibold tabular-nums ${p.voided ? "line-through" : ""}`}>{rupees(p.amount)}</span>
                     </div>
                     <p className="mt-0.5 text-xs text-foreground/60">
+                      {p.discount > 0 && `discount ${rupees(p.discount)} · `}
                       {p.note ? `${p.note} · ` : ""}by {p.createdBy} · tap for receipt
                     </p>
                     {p.voided && p.voidReason && <p className="mt-0.5 text-xs">Cancelled: {p.voidReason}</p>}
@@ -199,7 +201,7 @@ async function CustomerContent({ params }: { params: PageProps<"/customers/[id]"
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="text-xs uppercase tracking-wider text-foreground/60">
-                  <tr><Th>Paid on</Th><Th right>Amount</Th><Th>Method</Th><Th>Note</Th><Th>Recorded by</Th></tr>
+                  <tr><Th>Paid on</Th><Th right>Amount</Th><Th right>Discount</Th><Th>Method</Th><Th>Note</Th><Th>Recorded by</Th></tr>
                 </thead>
                 <tbody className="divide-y divide-foreground/10">
                   {payments.map((p) => (
@@ -213,6 +215,9 @@ async function CustomerContent({ params }: { params: PageProps<"/customers/[id]"
                       </td>
                       <td className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${p.voided ? "line-through" : ""}`}>
                         {rupees(p.amount)}
+                      </td>
+                      <td className={`whitespace-nowrap px-4 py-3 text-right tabular-nums ${p.voided ? "line-through" : ""}`}>
+                        {p.discount ? rupees(p.discount) : "—"}
                       </td>
                       <td className="px-4 py-3">{p.method || "—"}</td>
                       <td className="px-4 py-3 text-foreground/70">

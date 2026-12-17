@@ -24,7 +24,7 @@ import {
 
 export type CustomerBalance = { pending: number; invoices: number; customerBills: number };
 
-// Pending balance = (Invoices + Customer Bills) − paid on them − separate payments, ignoring voided ones.
+// Pending balance = (Invoices + Customer Bills) − paid on them − separate payments and their discounts, ignoring voided ones.
 export async function getCustomerBalance(customerId: string): Promise<CustomerBalance> {
   await requireUser();
   const none = { pending: 0, invoices: 0, customerBills: 0 };

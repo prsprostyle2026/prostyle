@@ -20,13 +20,14 @@ export async function GET(req: NextRequest) {
   const r = await getReceivedReport(from, to, by);
 
   const rows: (string | number)[][] = [
-    ["Date", "Type", "Reference", "Customer", "Amount", "Received by", "Method / note", "Status", "Recorded by", "Recorded at (IST)", "History"],
+    ["Date", "Type", "Reference", "Customer", "Amount", "Discount", "Received by", "Method / note", "Status", "Recorded by", "Recorded at (IST)", "History"],
     ...r.receipts.map((x) => [
       x.date,
       x.kind === "bill" ? (x.docType ?? "Document") : "Payment",
       x.kind === "bill" ? x.ref : "",
       x.customerName,
       x.amount.toFixed(2),
+      x.discount.toFixed(2),
       x.receivedBy,
       x.detail,
       x.voided ? `Cancelled${x.voidReason ? `: ${x.voidReason}` : ""}` : "Active",
@@ -38,6 +39,7 @@ export async function GET(req: NextRequest) {
     ["Totals (active entries)"],
     ...r.totals.map((t) => [t.name, t.count, t.amount.toFixed(2)]),
     ["Total", r.grand.count, r.grand.amount.toFixed(2)],
+    ["Discounts given (not in amounts)", "", r.grand.discount.toFixed(2)],
   ];
   const by_ = by ? `-${by.toLowerCase().replace(/\s+/g, "-")}` : "";
   return csvResponse(rows, `received${by_}-${from}-to-${to}.csv`);

@@ -1,10 +1,12 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { balanceLabel } from "@/lib/format";
+import { balanceLabel, rupees } from "@/lib/format";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
 import { RECEIVERS } from "@/lib/receivers";
 import { recordPayment, updatePayment } from "./actions";
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const inputCls =
   "w-full rounded-md border border-foreground/15 bg-background px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30";
@@ -12,6 +14,7 @@ const inputCls =
 export type EditablePayment = {
   id: string;
   amount: number;
+  discount: number;
   paidOn: string;
   method: string;
   receivedBy: string | null;
@@ -35,9 +38,14 @@ export default function PaymentForm({
     undefined,
   );
   const [amount, setAmount] = useState(payment ? String(payment.amount) : "");
+  const [discount, setDiscount] = useState(payment?.discount ? String(payment.discount) : "");
   const initial: Record<string, string> | undefined =
     state?.values ?? (payment && { paidOn: payment.paidOn, method: payment.method, receivedBy: payment.receivedBy ?? "", note: payment.note });
-  const paying = Math.round((Number(amount) || 0) * 100) / 100;
+  const paying = round2(Number(amount) || 0);
+  const discounting = round2(Number(discount) || 0);
+  const leftToPay = round2(pending - discounting); // what they pay to clear the balance, after the discount
+  const leftToDiscount = Math.max(0, round2(pending - paying)); // the most that can be given as discount
+  const balanceAfter = round2(pending - paying - discounting);
 
   return (
     <form action={formAction} className="mt-5 space-y-4">
@@ -55,14 +63,43 @@ export default function PaymentForm({
           className={inputCls}
         />
       </label>
-      {pending > 0 && (
+      {leftToPay > 0 && (
         <button
           type="button"
-          onClick={() => setAmount(String(pending))}
+          onClick={() => setAmount(String(leftToPay))}
           className="-mt-2 text-xs font-semibold text-accent-ink hover:underline"
         >
-          Fill full balance ({balanceLabel(pending)})
+          Fill full balance{discounting > 0 && " less discount"} ({rupees(leftToPay)})
         </button>
+      )}
+      <label className="block space-y-1">
+        <span className="text-xs font-medium text-foreground/70">Discount (₹, optional)</span>
+        <input
+          name="discount"
+          type="number"
+          min="0"
+          step="0.01"
+          placeholder="0"
+          value={discount}
+          onChange={(e) => setDiscount(e.target.value)}
+          className={inputCls}
+        />
+      </label>
+      {paying > 0 && leftToDiscount > 0 && discounting !== leftToDiscount && (
+        <button
+          type="button"
+          onClick={() => setDiscount(String(leftToDiscount))}
+          className="-mt-2 text-xs font-semibold text-accent-ink hover:underline"
+        >
+          Give the remaining {rupees(leftToDiscount)} as discount
+        </button>
+      )}
+      {discounting > 0 && discounting > leftToDiscount && (
+        <p className="-mt-2 text-xs font-medium text-danger">
+          {leftToDiscount > 0
+            ? `The discount can't be more than ${rupees(leftToDiscount)}, what is left after this payment.`
+            : "Nothing is left to discount after this payment."}
+        </p>
       )}
       <div className="grid grid-cols-2 gap-3">
         <label className="block space-y-1">
@@ -96,8 +133,8 @@ export default function PaymentForm({
 
       {paying > 0 && (
         <p className="text-sm text-foreground/70">
-          Balance after this payment:{" "}
-          <span className="font-bold text-foreground">{balanceLabel(Math.round((pending - paying) * 100) / 100)}</span>
+          Balance after this payment{discounting > 0 && " and discount"}:{" "}
+          <span className="font-bold text-foreground">{balanceLabel(balanceAfter)}</span>
         </p>
       )}
 

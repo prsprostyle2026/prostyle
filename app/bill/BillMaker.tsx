@@ -295,7 +295,7 @@ export default function BillMaker({ initial }: { initial?: InitialDoc }) {
                     {balance.invoices >= 0 && (
                       <span className="block text-xs text-foreground/60">
                         {balance.invoices || balance.customerBills
-                          ? `From ${plural(balance.invoices, "invoice")} and ${plural(balance.customerBills, "customer bill")}, less payments`
+                          ? `From ${plural(balance.invoices, "invoice")} and ${plural(balance.customerBills, "customer bill")}, less payments and discounts`
                           : "No earlier invoices or bills"}
                       </span>
                     )}

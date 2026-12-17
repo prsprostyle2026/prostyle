@@ -53,6 +53,7 @@ async function StatementContent({
   const closing = entries.length ? entries[entries.length - 1].balance : opening;
   const totalDebit = entries.reduce((s, e) => s + e.debit, 0);
   const totalCredit = entries.reduce((s, e) => s + e.credit, 0);
+  const totalDiscount = entries.reduce((s, e) => s + e.discount, 0);
   const business = DEFAULT_BUSINESS;
 
   return (
@@ -128,6 +129,11 @@ async function StatementContent({
                       ) : (
                         <>
                           Payment received — {e.ref}
+                          {e.discount > 0 && (
+                            <span className="block text-[11px] text-neutral-500">
+                              Paid {money(e.credit - e.discount)} + discount {money(e.discount)}
+                            </span>
+                          )}
                           {e.note && <span className="block text-[11px] text-neutral-500">{e.note}</span>}
                         </>
                       )}
@@ -150,6 +156,13 @@ async function StatementContent({
                   <td className="py-1.5 text-right tabular-nums">{money(totalCredit)}</td>
                   <td />
                 </tr>
+                {totalDiscount > 0 && (
+                  <tr className="text-[11px] text-neutral-500">
+                    <td className="py-1 pl-2" colSpan={3}>Discounts included in credit</td>
+                    <td className="py-1 text-right tabular-nums">{money(totalDiscount)}</td>
+                    <td />
+                  </tr>
+                )}
               </tfoot>
             </table>
 
@@ -163,7 +176,7 @@ async function StatementContent({
               </div>
             </div>
             <p className="mt-6 text-[11px] text-neutral-500">
-              Includes the opening balance, invoices, customer bills and payments. Cancelled entries, quotations and proforma invoices are not included.
+              Includes the opening balance, invoices, customer bills, payments and discounts. Cancelled entries, quotations and proforma invoices are not included.
             </p>
           </div>
         </FitToWidth>

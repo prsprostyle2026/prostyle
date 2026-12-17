@@ -8,6 +8,8 @@ import { RECEIVERS } from "./receivers";
 //   - a separate payment (customer_payments, dated by the payment date)
 // A quotation/proforma advance counts only until the document is converted; after that the
 // same money is on the invoice/customer bill, so counting both would double it.
+// Discounts given with separate payments are shown and totalled on their own; they are not money
+// received, so they are never part of the amounts.
 // Cancelled entries are listed (for the audit trail) but left out of the totals.
 
 const IST = (col: string) => `to_char(${col} AT TIME ZONE 'Asia/Kolkata', 'DD Mon YYYY, HH12:MI AM')`;
@@ -31,6 +33,7 @@ export type Receipt = {
   customerId: string;
   customerName: string;
   amount: number;
+  discount: number; // given with a separate payment; not part of amount
   receivedBy: string; // a receiver, or NOT_RECORDED
   detail: string; // payment method / note
   recordedBy: string;
@@ -45,18 +48,18 @@ export type ReceiverTotal = { name: string; count: number; amount: number };
 export type ReceivedReport = {
   receipts: Receipt[]; // newest first
   totals: ReceiverTotal[]; // one per receiver (+ NOT_RECORDED if any), active entries only
-  grand: { count: number; amount: number };
+  grand: { count: number; amount: number; discount: number };
 };
 
 // `by`: a receiver name, NOT_RECORDED, or "" for everyone.
 export async function getReceivedReport(from: string, to: string, by: string): Promise<ReceivedReport> {
   const { rows } = await query<Omit<Receipt, "audit">>(
-    `SELECT kind, id, date, ref, "docType", "customerId", "customerName", amount, "receivedBy", detail,
+    `SELECT kind, id, date, ref, "docType", "customerId", "customerName", amount, discount, "receivedBy", detail,
             "recordedBy", "recordedAt", voided, "voidReason"
      FROM (
        SELECT 'bill' AS kind, b.id::text AS id, to_char(b.bill_date, 'YYYY-MM-DD') AS date, b.number AS ref,
               b.doc_type AS "docType", b.customer_id::text AS "customerId", b.customer->>'name' AS "customerName",
-              b.paid::float8 AS amount, coalesce(b.received_by, $3) AS "receivedBy", concat_ws(' · ', nullif(b.payment_method, ''), nullif(b.payment_note, '')) AS detail,
+              b.paid::float8 AS amount, 0::float8 AS discount, coalesce(b.received_by, $3) AS "receivedBy", concat_ws(' · ', nullif(b.payment_method, ''), nullif(b.payment_note, '')) AS detail,
               b.created_by AS "recordedBy", ${IST("b.created_at")} AS "recordedAt", b.created_at AS "sortAt",
               b.voided_at IS NOT NULL AS voided, b.void_reason AS "voidReason"
        FROM bills b
@@ -64,7 +67,7 @@ export async function getReceivedReport(from: string, to: string, by: string): P
          AND NOT EXISTS (SELECT 1 FROM bills c WHERE c.converted_from = b.id AND c.voided_at IS NULL)
        UNION ALL
        SELECT 'payment', p.id::text, to_char(p.paid_on, 'YYYY-MM-DD'), 'Payment', NULL, p.customer_id::text, c.name,
-              p.amount::float8, coalesce(p.received_by, $3), concat_ws(' · ', nullif(p.method, ''), nullif(p.note, '')),
+              p.amount::float8, p.discount::float8, coalesce(p.received_by, $3), concat_ws(' · ', nullif(p.method, ''), nullif(p.note, '')),
               p.created_by, ${IST("p.created_at")}, p.created_at,
               p.voided_at IS NOT NULL, p.void_reason
        FROM customer_payments p JOIN customers c ON c.id = p.customer_id
@@ -109,6 +112,7 @@ export async function getReceivedReport(from: string, to: string, by: string): P
     grand: {
       count: list.reduce((s, t) => s + t.count, 0),
       amount: Math.round(list.reduce((s, t) => s + t.amount, 0) * 100) / 100,
+      discount: Math.round(receipts.reduce((s, r) => s + (r.voided ? 0 : r.discount), 0) * 100) / 100,
     },
   };
 }

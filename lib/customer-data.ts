@@ -21,6 +21,7 @@ export type CustomerSummary = {
   billed: number;
   paidOnBills: number;
   payments: number;
+  discounts: number; // given with separate payments
   pending: number;
   billCount: number; // invoices + customer bills
   invoiceCount: number;
@@ -38,7 +39,7 @@ export async function getCustomerSummary(id: string): Promise<CustomerSummary | 
             c.created_by AS "createdBy", ${IST("c.created_at")} AS "createdAt",
             c.updated_by AS "updatedBy", ${IST("c.updated_at")} AS "updatedAt",
             b.billed::float8 AS billed, b.paid_on_bills::float8 AS "paidOnBills",
-            b.payments::float8 AS payments, b.pending::float8 AS pending, b.bill_count AS "billCount",
+            b.payments::float8 AS payments, b.discounts::float8 AS discounts, b.pending::float8 AS pending, b.bill_count AS "billCount",
             b.invoice_count AS "invoiceCount", b.customer_bill_count AS "customerBillCount",
             c.opening_balance::float8 AS "openingBalance", to_char(c.opening_balance_date, 'YYYY-MM-DD') AS "openingDate",
             c.opening_balance_note AS "openingNote",
@@ -110,13 +111,14 @@ export type BillStats = {
   billCount: number;
   billed: number;
   collected: number; // paid on bills + separate payments
+  discounts: number; // given with separate payments; not part of collected
   outstanding: number; // sum of positive customer balances
   billedThisMonth: number;
   billsThisMonth: number;
 };
 
 // Sales figures count only Invoices and Customer Bills that aren't cancelled.
-// billed/collected/billCount cover the given date range; outstanding is as of now.
+// billed/collected/discounts/billCount cover the given date range; outstanding is as of now.
 export async function getBillStats(from: string, to: string): Promise<BillStats> {
   const { rows } = await query<BillStats>(
     `WITH sales AS (
@@ -128,6 +130,7 @@ export async function getBillStats(from: string, to: string): Promise<BillStats>
        ((SELECT coalesce(sum(paid), 0) FROM sales WHERE bill_date BETWEEN $1 AND $2)
         + (SELECT coalesce(sum(amount), 0) FROM customer_payments WHERE voided_at IS NULL AND paid_on BETWEEN $1 AND $2))::float8
          AS collected,
+       (SELECT coalesce(sum(discount), 0)::float8 FROM customer_payments WHERE voided_at IS NULL AND paid_on BETWEEN $1 AND $2) AS discounts,
        (SELECT coalesce(sum(pending) FILTER (WHERE pending > 0), 0)::float8 FROM customer_balances) AS outstanding,
        (SELECT coalesce(sum(total), 0)::float8 FROM sales
          WHERE date_trunc('month', bill_date) = date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')) AS "billedThisMonth",
@@ -141,6 +144,7 @@ export async function getBillStats(from: string, to: string): Promise<BillStats>
 export type PaymentRow = {
   id: string;
   amount: number;
+  discount: number;
   paidOn: string;
   method: string;
   note: string;
@@ -152,7 +156,7 @@ export type PaymentRow = {
 
 export async function getCustomerPayments(customerId: string): Promise<PaymentRow[]> {
   const { rows } = await query<PaymentRow>(
-    `SELECT id, amount::float8 AS amount, ${DAY("paid_on")} AS "paidOn", method, note,
+    `SELECT id, amount::float8 AS amount, discount::float8 AS discount, ${DAY("paid_on")} AS "paidOn", method, note,
             created_by AS "createdBy", ${IST("created_at")} AS "createdAt",
             voided_at IS NOT NULL AS voided, void_reason AS "voidReason"
      FROM customer_payments WHERE customer_id = $1 ORDER BY paid_on DESC, created_at DESC`,

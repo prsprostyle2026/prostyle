@@ -40,6 +40,7 @@ async function ReceivedContent({ searchParams }: { searchParams: PageProps<"/rep
   const tiles = [
     ...r.totals.map((t) => ({ label: `${t.name} (${t.count} ${t.count === 1 ? "payment" : "payments"})`, value: `₹${money(t.amount)}` })),
     ...(r.totals.length > 1 ? [{ label: `Total (${r.grand.count})`, value: `₹${money(r.grand.amount)}`, strong: true }] : []),
+    { label: "Discounts given (not in amounts)", value: `₹${money(r.grand.discount)}` },
   ];
 
   return (
@@ -121,6 +122,9 @@ function ReceiptRow({ r }: { r: Receipt }) {
         </div>
         <div className="ml-auto text-right">
           <p className={`text-base font-bold tabular-nums ${r.voided ? "text-foreground/50 line-through" : ""}`}>₹{money(r.amount)}</p>
+          {r.discount > 0 && (
+            <p className={`text-xs tabular-nums text-foreground/60 ${r.voided ? "line-through" : ""}`}>+ ₹{money(r.discount)} discount</p>
+          )}
           <p className="text-xs">
             Received by{" "}
             <span className={`font-semibold ${r.receivedBy === NOT_RECORDED ? "text-foreground/50" : "text-accent-ink"}`}>

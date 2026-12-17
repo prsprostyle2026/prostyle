@@ -60,7 +60,7 @@ async function ReceiptContent({
               </Link>
             )}
             <SharePdfButtons
-              key={[p.amount, p.paidOn, p.method, p.note, p.voided].join("|")}
+              key={[p.amount, p.discount, p.paidOn, p.method, p.note, p.voided].join("|")}
               fileName={pdfFileName(no, p.customerName)}
               title={`Payment receipt ${no}`}
             />
@@ -122,6 +122,12 @@ async function ReceiptContent({
 
             <div className="mt-4 flex items-end justify-between">
               <div className="text-[12px]">
+                {p.discount > 0 && (
+                  <p className="mb-1">
+                    <span className="font-semibold">Discount given:</span> {rupees(p.discount)}
+                    <span className="text-neutral-600"> (total settled {rupees(p.amount + p.discount)})</span>
+                  </p>
+                )}
                 {p.balanceAfter !== null && (
                   <p>
                     <span className="font-semibold">Balance after this payment:</span> {balanceLabel(p.balanceAfter)}
