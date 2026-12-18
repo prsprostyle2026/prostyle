@@ -125,12 +125,14 @@ function ReceiptRow({ r }: { r: Receipt }) {
           {r.discount > 0 && (
             <p className={`text-xs tabular-nums text-foreground/60 ${r.voided ? "line-through" : ""}`}>+ ₹{money(r.discount)} discount</p>
           )}
-          <p className="text-xs">
-            Received by{" "}
-            <span className={`font-semibold ${r.receivedBy === NOT_RECORDED ? "text-foreground/50" : "text-accent-ink"}`}>
-              {r.receivedBy}
-            </span>
-          </p>
+          {r.receivedBy && (
+            <p className="text-xs">
+              Received by{" "}
+              <span className={`font-semibold ${r.receivedBy === NOT_RECORDED ? "text-foreground/50" : "text-accent-ink"}`}>
+                {r.receivedBy}
+              </span>
+            </p>
+          )}
         </div>
       </div>
       <details className="mt-1.5 text-xs">

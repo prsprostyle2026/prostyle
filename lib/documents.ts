@@ -25,6 +25,7 @@ export type DocRecord = {
   roundOff: boolean;
   total: number;
   paid: number;
+  discount: number; // given on top of what was paid; also reduces the balance
   paymentNote: string;
   paymentMethod: string | null; // how the paid amount was paid
   receivedBy: string | null; // staff-only; not shown on the document
@@ -57,7 +58,7 @@ export async function getDocument(id: string): Promise<DocRecord | null> {
     `SELECT b.id, b.doc_type AS "docType", b.number, b.financial_year AS "financialYear",
             to_char(b.bill_date, 'YYYY-MM-DD') AS date, coalesce(to_char(b.due_date, 'YYYY-MM-DD'), '') AS "dueDate",
             b.customer_id AS "customerId", b.customer, b.items, b.apply_gst AS "applyGst", b.round_off AS "roundOff",
-            b.total::float8 AS total, b.paid::float8 AS paid, b.payment_note AS "paymentNote", b.received_by AS "receivedBy", b.payment_method AS "paymentMethod",
+            b.total::float8 AS total, b.paid::float8 AS paid, b.discount::float8 AS discount, b.payment_note AS "paymentNote", b.received_by AS "receivedBy", b.payment_method AS "paymentMethod",
             b.business, b.signature,
             b.voided_at IS NOT NULL AS voided, b.void_reason AS "voidReason", b.voided_by AS "voidedBy",
             ${IST("b.voided_at")} AS "voidedAt",
@@ -112,7 +113,7 @@ export type LedgerRow = {
   ref: string;
   date: string;
   debit: number;
-  credit: number; // for a payment, includes the discount
+  credit: number; // includes the discount
   discount: number;
   note: string;
   balance: number;

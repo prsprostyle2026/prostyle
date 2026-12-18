@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type ReactNode } from "react";
 import { balanceLabel } from "@/lib/format";
+import { discountError, maxDiscount } from "@/lib/discount";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
 import { RECEIVERS } from "@/lib/receivers";
 import { createDocument, getCustomerBalance, updateDocument, type CustomerBalance, type DocInput } from "./bills";
@@ -39,6 +40,7 @@ export type InitialDoc = {
   applyGst: boolean;
   roundOff: boolean;
   paid: number;
+  discount: number;
   paymentNote: string;
   paymentMethod: string; // "" when nothing was paid
   receivedBy: string; // "" when nothing was paid
@@ -88,6 +90,7 @@ export default function BillMaker({ initial }: { initial?: InitialDoc }) {
   const [applyGst, setApplyGst] = useState(initial?.applyGst ?? true);
   const [roundOff, setRoundOff] = useState(initial?.roundOff ?? true);
   const [advance, setAdvance] = useState(initial?.paid ? String(initial.paid) : "");
+  const [discount, setDiscount] = useState(initial?.discount ? String(initial.discount) : "");
   const [advanceNote, setAdvanceNote] = useState(initial?.paymentNote ?? "");
   // New documents start on Cash; an older saved document without a type must be chosen.
   const [paymentMethod, setPaymentMethod] = useState(initial ? initial.paymentMethod : "Cash");
@@ -114,11 +117,14 @@ export default function BillMaker({ initial }: { initial?: InitialDoc }) {
   }));
   const t = computeTotals({ items: docItems, applyGst, roundOff, placeOfSupply: customer.placeOfSupply, sellerGstin: business.gstin });
   const advancePaid = round2(toNumber(advance));
+  const discountGiven = round2(toNumber(discount));
   const balanceBefore = balance?.pending ?? 0;
   const previousBalance = isCustomerBill ? balanceBefore : 0;
   const totalPayable = round2(t.total + previousBalance);
-  const balanceDue = round2(totalPayable - advancePaid);
-  const balanceAfter = round2(balanceBefore + t.total - advancePaid);
+  const balanceDue = round2(totalPayable - advancePaid - discountGiven);
+  const leftToDiscount = maxDiscount(totalPayable, advancePaid);
+  const discountProblem = discountError(totalPayable, advancePaid, discountGiven);
+  const balanceAfter = round2(balanceBefore + t.total - advancePaid - discountGiven);
 
   const fy = financialYear(date || today);
   const numberPreview = editing ? initial!.number : `${NUMBER_PREFIX[docType]}/${fy}/…`;
@@ -173,6 +179,7 @@ export default function BillMaker({ initial }: { initial?: InitialDoc }) {
       applyGst,
       roundOff,
       paid: advancePaid,
+      discount: discountGiven,
       paymentNote: advanceNote,
       paymentMethod,
       receivedBy,
@@ -471,7 +478,20 @@ export default function BillMaker({ initial }: { initial?: InitialDoc }) {
             <Field label="Payment note (optional)">
               <input className={inputCls} placeholder="e.g. UPI ref 4321" value={advanceNote} onChange={(e) => setAdvanceNote(e.target.value)} />
             </Field>
+            <Field label="Discount (₹, optional)">
+              <input className={inputCls} type="number" min="0" step="0.01" placeholder="0.00" value={discount} onChange={(e) => setDiscount(e.target.value)} aria-invalid={!!discountProblem || undefined} />
+            </Field>
           </div>
+          {advancePaid > 0 && leftToDiscount > 0 && discountGiven !== leftToDiscount && (
+            <button
+              type="button"
+              onClick={() => setDiscount(String(leftToDiscount))}
+              className="text-xs font-semibold text-accent-ink hover:underline"
+            >
+              Give the remaining ₹{money(leftToDiscount)} as discount
+            </button>
+          )}
+          {discountProblem && <p className="text-xs font-semibold text-danger">{discountProblem}</p>}
           <dl className="space-y-1 rounded-md bg-foreground/5 px-3 py-2 text-sm">
             {isCustomerBill && (
               <>
@@ -483,6 +503,7 @@ export default function BillMaker({ initial }: { initial?: InitialDoc }) {
                 {advancePaid > 0 && <div className="flex justify-between"><dt>Paid now</dt><dd>-₹{money(advancePaid)}</dd></div>}
               </>
             )}
+            {discountGiven > 0 && <div className="flex justify-between"><dt>Discount</dt><dd>-₹{money(discountGiven)}</dd></div>}
             <div className="flex justify-between font-bold">
               <dt>{isCustomerBill ? "Balance after this bill" : "Balance due"}</dt>
               <dd>₹{money(balanceDue)}</dd>
@@ -499,17 +520,17 @@ export default function BillMaker({ initial }: { initial?: InitialDoc }) {
               Choose {[needsMethod && "the payment type", needsReceiver && "who received the payment"].filter(Boolean).join(" and ")} before saving.
             </p>
           )}
-          {!isBilling && advancePaid > 0 && (
+          {!isBilling && (advancePaid > 0 || discountGiven > 0) && (
             <p className="text-xs text-foreground/60">
-              An advance on a {docType.toLowerCase()} isn&apos;t added to the customer&apos;s account until it&apos;s converted into
+              An advance or discount on a {docType.toLowerCase()} isn&apos;t added to the customer&apos;s account until it&apos;s converted into
               an invoice or customer bill.
             </p>
           )}
           {advancePaid > totalPayable && (
             <p className="text-xs font-semibold text-accent-ink">
               {isCustomerBill
-                ? `Payment is more than what is owed. The customer will have ₹${money(-balanceDue)} credit.`
-                : `Advance is more than the total. The customer has overpaid by ₹${money(-balanceDue)}.`}
+                ? `Payment is more than what is owed. The customer will have ₹${money(advancePaid - totalPayable)} credit.`
+                : `Advance is more than the total. The customer has overpaid by ₹${money(advancePaid - totalPayable)}.`}
             </p>
           )}
         </Fieldset>

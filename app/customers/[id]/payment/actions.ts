@@ -5,6 +5,7 @@ import { diff, writeAudit } from "@/lib/audit";
 import { receiptNumber } from "@/lib/documents";
 import { requireUser } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
+import { discountError } from "@/lib/discount";
 import { balanceLabel, rupees } from "@/lib/format";
 import { isPaymentMethod } from "@/lib/payment-methods";
 import { isReceiver } from "@/lib/receivers";
@@ -33,16 +34,6 @@ function readPaymentForm(formData: FormData) {
   if (!isPaymentMethod(values.method)) return fail("Choose how they paid.");
   if (!isReceiver(values.receivedBy)) return fail("Choose who received the payment.");
   return { ok: true as const, values, amount, discount };
-}
-
-// A discount can only clear what is owed; it must never leave the customer in credit.
-// `owed` is the balance without this payment.
-function discountError(owed: number, amount: number, discount: number) {
-  const left = Math.max(0, Math.round((owed - amount) * 100) / 100);
-  if (discount <= left) return null;
-  return left > 0
-    ? `The discount can't be more than ${rupees(left)}, what is left after this payment.`
-    : "Nothing is left to discount after this payment.";
 }
 
 export async function recordPayment(customerId: string, _prev: PaymentState, formData: FormData): Promise<PaymentState> {

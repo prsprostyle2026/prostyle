@@ -21,7 +21,7 @@ export type CustomerSummary = {
   billed: number;
   paidOnBills: number;
   payments: number;
-  discounts: number; // given with separate payments
+  discounts: number; // given on bills and with separate payments
   pending: number;
   billCount: number; // invoices + customer bills
   invoiceCount: number;
@@ -65,6 +65,7 @@ export type BillRow = {
   tax: number;
   total: number;
   paid: number;
+  discount: number;
   balanceAfter: number | null; // customer's balance after this entry; null if it doesn't count
   paymentNote: string;
   createdBy: string;
@@ -77,7 +78,7 @@ export type BillRow = {
 
 const BILL_COLUMNS = `b.id, b.doc_type AS "docType", b.number, ${DAY("b.bill_date")} AS "billDate", ${DAY("b.due_date")} AS "dueDate",
   b.customer_id AS "customerId", coalesce(c.name, b.customer->>'name') AS "customerName", b.items,
-  b.taxable::float8 AS taxable, b.tax::float8 AS tax, b.total::float8 AS total, b.paid::float8 AS paid,
+  b.taxable::float8 AS taxable, b.tax::float8 AS tax, b.total::float8 AS total, b.paid::float8 AS paid, b.discount::float8 AS discount,
   l.balance::float8 AS "balanceAfter", b.payment_note AS "paymentNote",
   b.created_by AS "createdBy", ${IST("b.created_at")} AS "createdAt", b.updated_by AS "updatedBy",
   b.voided_at IS NOT NULL AS voided, b.void_reason AS "voidReason",
@@ -111,7 +112,7 @@ export type BillStats = {
   billCount: number;
   billed: number;
   collected: number; // paid on bills + separate payments
-  discounts: number; // given with separate payments; not part of collected
+  discounts: number; // given on bills and with separate payments; not part of collected
   outstanding: number; // sum of positive customer balances
   billedThisMonth: number;
   billsThisMonth: number;
@@ -130,7 +131,9 @@ export async function getBillStats(from: string, to: string): Promise<BillStats>
        ((SELECT coalesce(sum(paid), 0) FROM sales WHERE bill_date BETWEEN $1 AND $2)
         + (SELECT coalesce(sum(amount), 0) FROM customer_payments WHERE voided_at IS NULL AND paid_on BETWEEN $1 AND $2))::float8
          AS collected,
-       (SELECT coalesce(sum(discount), 0)::float8 FROM customer_payments WHERE voided_at IS NULL AND paid_on BETWEEN $1 AND $2) AS discounts,
+       ((SELECT coalesce(sum(discount), 0) FROM sales WHERE bill_date BETWEEN $1 AND $2)
+        + (SELECT coalesce(sum(discount), 0) FROM customer_payments WHERE voided_at IS NULL AND paid_on BETWEEN $1 AND $2))::float8
+         AS discounts,
        (SELECT coalesce(sum(pending) FILTER (WHERE pending > 0), 0)::float8 FROM customer_balances) AS outstanding,
        (SELECT coalesce(sum(total), 0)::float8 FROM sales
          WHERE date_trunc('month', bill_date) = date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')) AS "billedThisMonth",

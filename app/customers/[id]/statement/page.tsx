@@ -124,7 +124,12 @@ async function StatementContent({
                       ) : e.kind === "bill" ? (
                         <>
                           {e.docType} <span className="font-semibold">{e.ref}</span>
-                          {e.credit > 0 && <span className="block text-[11px] text-neutral-500">Paid at billing{e.note ? ` (${e.note})` : ""}</span>}
+                          {e.credit > e.discount && (
+                            <span className="block text-[11px] text-neutral-500">
+                              Paid at billing{e.discount > 0 && ` ${money(e.credit - e.discount)}`}{e.note ? ` (${e.note})` : ""}
+                            </span>
+                          )}
+                          {e.discount > 0 && <span className="block text-[11px] text-neutral-500">Discount {money(e.discount)}</span>}
                         </>
                       ) : (
                         <>

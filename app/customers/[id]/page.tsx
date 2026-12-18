@@ -116,6 +116,7 @@ async function CustomerContent({ params }: { params: PageProps<"/customers/[id]"
                       <div className="shrink-0 text-right">
                         <p className="font-semibold tabular-nums">{rupees(b.total)}</p>
                         {b.paid > 0 && <p className="text-xs text-foreground/60">paid {rupees(b.paid)}</p>}
+                        {b.discount > 0 && <p className="text-xs text-foreground/60">discount {rupees(b.discount)}</p>}
                       </div>
                     </div>
                     <p className="mt-1 text-xs text-foreground/60">
@@ -155,6 +156,7 @@ async function CustomerContent({ params }: { params: PageProps<"/customers/[id]"
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{rupees(b.total)}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                         {b.paid ? rupees(b.paid) : "—"}
+                        {b.discount > 0 && <span className="block text-xs text-foreground/60">discount {rupees(b.discount)}</span>}
                         {b.paymentNote && <span className="block text-xs text-foreground/50">{b.paymentNote}</span>}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">

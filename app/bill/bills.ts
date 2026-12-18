@@ -5,6 +5,7 @@ import { diff, writeAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { query, withTransaction, type PoolClient } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
+import { discountError } from "@/lib/discount";
 import { rupees } from "@/lib/format";
 import { isPaymentMethod } from "@/lib/payment-methods";
 import { isReceiver } from "@/lib/receivers";
@@ -24,7 +25,7 @@ import {
 
 export type CustomerBalance = { pending: number; invoices: number; customerBills: number };
 
-// Pending balance = (Invoices + Customer Bills) − paid on them − separate payments and their discounts, ignoring voided ones.
+// Pending balance = (Invoices + Customer Bills) − paid on them − separate payments − all discounts, ignoring voided ones.
 export async function getCustomerBalance(customerId: string): Promise<CustomerBalance> {
   await requireUser();
   const none = { pending: 0, invoices: 0, customerBills: 0 };
@@ -47,6 +48,7 @@ export type DocInput = {
   applyGst: boolean;
   roundOff: boolean;
   paid: number;
+  discount: number; // given on top of what was paid
   paymentNote: string;
   paymentMethod: string; // Cash, UPI...; required when paid > 0, ignored otherwise
   receivedBy: string; // who took the money; required when paid > 0, ignored otherwise
@@ -74,6 +76,7 @@ type Clean = {
   applyGst: boolean;
   roundOff: boolean;
   paid: number;
+  discount: number;
   paymentNote: string;
   paymentMethod: string | null;
   receivedBy: string | null;
@@ -102,6 +105,8 @@ function clean(input: DocInput): Clean | Failure {
   if (!items.length || items.length > 500) return { ok: false, error: "Add at least one item." };
   const paid = num(input.paid);
   if (paid === null) return { ok: false, error: "The amount paid is not a valid number." };
+  const discount = num(input.discount);
+  if (discount === null) return { ok: false, error: "The discount is not a valid number." };
   const paymentMethod = paid > 0 ? input.paymentMethod : null;
   if (paid > 0 && !isPaymentMethod(paymentMethod)) return { ok: false, error: "Choose the payment type." };
   const receivedBy = paid > 0 ? input.receivedBy : null;
@@ -144,6 +149,7 @@ function clean(input: DocInput): Clean | Failure {
     applyGst,
     roundOff,
     paid,
+    discount,
     paymentNote: str(input.paymentNote, 200),
     paymentMethod,
     receivedBy,
@@ -154,6 +160,11 @@ function clean(input: DocInput): Clean | Failure {
     total: t.total,
   };
 }
+
+// What the discount is checked against: the document's total, plus the earlier balance on a
+// Customer Bill, which settles both.
+const owedOn = (d: { docType: DocType; total: number }, balanceBefore: number) =>
+  d.docType === "Customer Bill" ? d.total + balanceBefore : d.total;
 
 // Next number for this type and financial year, e.g. INV/2026-27/004. The counter row is
 // updated inside the caller's transaction, so a failed save doesn't use up a number.
@@ -203,21 +214,24 @@ export async function createDocument(input: DocInput, convertFromId?: string | n
       source = s;
     }
 
-    const fy = financialYear(d.date);
-    const { seq, number } = await nextNumber(db, d.docType, fy);
     const previousBalance = await db.query<{ pending: string }>(
       "SELECT pending FROM customer_balances WHERE customer_id = $1",
       [d.customerId],
     );
+    const invalid = discountError(owedOn(d, Number(previousBalance.rows[0]?.pending ?? 0)), d.paid, d.discount);
+    if (invalid) return { ok: false, error: invalid };
+    // Taken only once nothing else can fail: returning an error after this would use up the number.
+    const fy = financialYear(d.date);
+    const { seq, number } = await nextNumber(db, d.docType, fy);
     const { rows } = await db.query<{ id: string }>(
       `INSERT INTO bills (doc_type, number, financial_year, seq, customer_id, bill_date, due_date, customer, items,
                           apply_gst, round_off, taxable, tax, total, paid, previous_balance, payment_note,
-                          business, signature, converted_from, created_by, received_by, payment_method)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING id`,
+                          business, signature, converted_from, created_by, received_by, payment_method, discount)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
       [
         d.docType, number, fy, seq, d.customerId, d.date, d.dueDate, JSON.stringify(d.customer), JSON.stringify(d.items),
         d.applyGst, d.roundOff, d.taxable, d.tax, d.total, d.paid, Number(previousBalance.rows[0]?.pending ?? 0),
-        d.paymentNote, JSON.stringify(d.business), d.signature, source?.id ?? null, actor, d.receivedBy, d.paymentMethod,
+        d.paymentNote, JSON.stringify(d.business), d.signature, source?.id ?? null, actor, d.receivedBy, d.paymentMethod, d.discount,
       ],
     );
     await writeAudit(db, {
@@ -226,7 +240,7 @@ export async function createDocument(input: DocInput, convertFromId?: string | n
       entityId: rows[0].id,
       action: source ? "converted" : "created",
       summary:
-        `${d.docType} ${number} for ${rupees(d.total)}${d.paid > 0 ? `, paid ${rupees(d.paid)} by ${d.paymentMethod} (received by ${d.receivedBy})` : ""}` +
+        `${d.docType} ${number} for ${rupees(d.total)}${d.paid > 0 ? `, paid ${rupees(d.paid)} by ${d.paymentMethod} (received by ${d.receivedBy})` : ""}${d.discount > 0 ? `, discount ${rupees(d.discount)}` : ""}` +
         (source ? ` (converted from ${source.doc_type} ${source.number})` : ""),
       actor,
     });
@@ -236,7 +250,7 @@ export async function createDocument(input: DocInput, convertFromId?: string | n
 
 // What the activity history shows when a document is edited.
 function auditView(d: {
-  date: string; dueDate: string | null; total: number; paid: number; paymentNote: string; receivedBy: string | null; paymentMethod: string | null; applyGst: boolean;
+  date: string; dueDate: string | null; total: number; paid: number; discount: number; paymentNote: string; receivedBy: string | null; paymentMethod: string | null; applyGst: boolean;
   items: DocItem[]; customer: DocCustomer;
 }) {
   return {
@@ -244,6 +258,7 @@ function auditView(d: {
     dueDate: d.dueDate ?? "",
     total: rupees(d.total),
     paid: rupees(d.paid),
+    discount: rupees(d.discount),
     paymentNote: d.paymentNote,
     paymentMethod: d.paymentMethod ?? "",
     receivedBy: d.receivedBy ?? "",
@@ -255,7 +270,7 @@ function auditView(d: {
   };
 }
 const AUDIT_LABELS = {
-  date: "Date", dueDate: "Due date", total: "Total", paid: "Paid", paymentNote: "Payment note", paymentMethod: "Payment type", receivedBy: "Received by", gst: "GST",
+  date: "Date", dueDate: "Due date", total: "Total", paid: "Paid", discount: "Discount", paymentNote: "Payment note", paymentMethod: "Payment type", receivedBy: "Received by", gst: "GST",
   items: "Items", customerName: "Customer name", customerDetails: "Customer details", placeOfSupply: "Place of supply",
 } as const;
 
@@ -270,11 +285,11 @@ export async function updateDocument(id: string, input: DocInput): Promise<SaveD
   return withTransaction(async (db): Promise<SaveDocResult> => {
     const { rows } = await db.query<{
       number: string; doc_type: DocType; customer_id: string; financial_year: string | null; voided_at: Date | null;
-      date: string; due_date: string | null; total: string; paid: string; payment_note: string; received_by: string | null; payment_method: string | null; apply_gst: boolean;
+      date: string; due_date: string | null; total: string; paid: string; discount: string; payment_note: string; received_by: string | null; payment_method: string | null; apply_gst: boolean;
       items: DocItem[]; customer: DocCustomer;
     }>(
       `SELECT number, doc_type, customer_id, financial_year, voided_at, to_char(bill_date, 'YYYY-MM-DD') AS date,
-              to_char(due_date, 'YYYY-MM-DD') AS due_date, total, paid, payment_note, received_by, payment_method, apply_gst, items, customer
+              to_char(due_date, 'YYYY-MM-DD') AS due_date, total, paid, discount, payment_note, received_by, payment_method, apply_gst, items, customer
        FROM bills WHERE id = $1 FOR UPDATE`,
       [id],
     );
@@ -288,19 +303,33 @@ export async function updateDocument(id: string, input: DocInput): Promise<SaveD
     if (old.financial_year && financialYear(d.date) !== old.financial_year) {
       return { ok: false, error: `${old.number} belongs to financial year ${old.financial_year}; keep the date within it.` };
     }
+    // Only checked when the edit settles more than before, so an older document can still be
+    // corrected after earlier entries on the account have changed.
+    const oldDiscount = Number(old.discount);
+    const settlesMore = d.paid + d.discount - d.total > Number(old.paid) + oldDiscount - Number(old.total) + 0.001;
+    if (d.discount > oldDiscount || settlesMore) {
+      const before = await db.query<{ before: string }>(
+        `SELECT coalesce(sum(e.debit - e.credit), 0) AS before
+         FROM bills b JOIN customer_ledger_entries e ON e.customer_id = b.customer_id
+         WHERE b.id = $1 AND (e.entry_date, e.created_at, e.entry_id) < (b.bill_date, b.created_at, b.id)`,
+        [id],
+      );
+      const invalid = discountError(owedOn(d, Number(before.rows[0].before)), d.paid, d.discount);
+      if (invalid) return { ok: false, error: invalid };
+    }
 
     await db.query(
       `UPDATE bills SET bill_date = $2, due_date = $3, customer = $4, items = $5, apply_gst = $6, round_off = $7,
          taxable = $8, tax = $9, total = $10, paid = $11, payment_note = $12, business = $13, signature = $14,
-         updated_by = $15, received_by = $16, payment_method = $17, updated_at = now()
+         updated_by = $15, received_by = $16, payment_method = $17, discount = $18, updated_at = now()
        WHERE id = $1`,
       [
         id, d.date, d.dueDate, JSON.stringify(d.customer), JSON.stringify(d.items), d.applyGst, d.roundOff,
-        d.taxable, d.tax, d.total, d.paid, d.paymentNote, JSON.stringify(d.business), d.signature, actor, d.receivedBy, d.paymentMethod,
+        d.taxable, d.tax, d.total, d.paid, d.paymentNote, JSON.stringify(d.business), d.signature, actor, d.receivedBy, d.paymentMethod, d.discount,
       ],
     );
     const changes = diff(
-      auditView({ ...old, dueDate: old.due_date, total: Number(old.total), paid: Number(old.paid), paymentNote: old.payment_note, receivedBy: old.received_by, paymentMethod: old.payment_method, applyGst: old.apply_gst }),
+      auditView({ ...old, dueDate: old.due_date, total: Number(old.total), paid: Number(old.paid), discount: oldDiscount, paymentNote: old.payment_note, receivedBy: old.received_by, paymentMethod: old.payment_method, applyGst: old.apply_gst }),
       auditView(d),
       AUDIT_LABELS,
     );

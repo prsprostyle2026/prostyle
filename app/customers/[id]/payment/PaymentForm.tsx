@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { discountError, maxDiscount } from "@/lib/discount";
 import { balanceLabel, rupees } from "@/lib/format";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
 import { RECEIVERS } from "@/lib/receivers";
@@ -44,7 +45,8 @@ export default function PaymentForm({
   const paying = round2(Number(amount) || 0);
   const discounting = round2(Number(discount) || 0);
   const leftToPay = round2(pending - discounting); // what they pay to clear the balance, after the discount
-  const leftToDiscount = Math.max(0, round2(pending - paying)); // the most that can be given as discount
+  const leftToDiscount = maxDiscount(pending, paying);
+  const discountProblem = discountError(pending, paying, discounting);
   const balanceAfter = round2(pending - paying - discounting);
 
   return (
@@ -94,13 +96,7 @@ export default function PaymentForm({
           Give the remaining {rupees(leftToDiscount)} as discount
         </button>
       )}
-      {discounting > 0 && discounting > leftToDiscount && (
-        <p className="-mt-2 text-xs font-medium text-danger">
-          {leftToDiscount > 0
-            ? `The discount can't be more than ${rupees(leftToDiscount)}, what is left after this payment.`
-            : "Nothing is left to discount after this payment."}
-        </p>
-      )}
+      {discountProblem && <p className="-mt-2 text-xs font-medium text-danger">{discountProblem}</p>}
       <div className="grid grid-cols-2 gap-3">
         <label className="block space-y-1">
           <span className="text-xs font-medium text-foreground/70">Paid on</span>

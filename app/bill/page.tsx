@@ -85,6 +85,7 @@ function toInitial(doc: DocRecord, mode: "edit" | "convert", docType: DocType, b
     applyGst: doc.applyGst,
     roundOff: doc.roundOff,
     paid: doc.paid,
+    discount: doc.discount,
     paymentNote: doc.paymentNote,
     paymentMethod: doc.paymentMethod ?? "",
     receivedBy: doc.receivedBy ?? "",

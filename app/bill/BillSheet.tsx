@@ -19,6 +19,7 @@ export type SheetData = {
   applyGst: boolean;
   roundOff: boolean;
   paid: number;
+  discount: number; // given on top of what was paid
   paymentNote: string;
   previousBalance: number; // printed only on a Customer Bill
   signature: string; // "" = none
@@ -46,7 +47,7 @@ export default function BillSheet({ doc }: { doc: SheetData }) {
   const isCustomerBill = docType === "Customer Bill";
   const previousBalance = isCustomerBill ? doc.previousBalance : 0;
   const totalPayable = round2(t.total + previousBalance);
-  const balanceDue = round2(totalPayable - doc.paid);
+  const balanceDue = round2(totalPayable - doc.paid - doc.discount);
 
   return (
     <div className="bill-sheet relative mx-auto flex min-h-[297mm] w-[210mm] flex-col bg-white p-[12mm] text-[13px] text-neutral-800 shadow-xl ring-1 ring-black/5 print:shadow-none print:ring-0">
@@ -171,6 +172,7 @@ export default function BillSheet({ doc }: { doc: SheetData }) {
                     </div>
                   </>
                 )}
+                {doc.discount > 0 && <SummaryRow label="Discount" value={`-₹${money(doc.discount)}`} />}
                 {doc.paid > 0 && (
                   <SummaryRow
                     label={doc.paymentNote ? `Paid (${doc.paymentNote})` : "Paid"}
@@ -184,13 +186,16 @@ export default function BillSheet({ doc }: { doc: SheetData }) {
               </div>
             </>
           ) : (
-            doc.paid > 0 && (
+            (doc.paid > 0 || doc.discount > 0) && (
               <>
                 <dl className="mt-1 space-y-0.5">
-                  <SummaryRow
-                    label={doc.paymentNote ? `Advance Paid (${doc.paymentNote})` : "Advance Paid"}
-                    value={`-₹${money(doc.paid)}`}
-                  />
+                  {doc.discount > 0 && <SummaryRow label="Discount" value={`-₹${money(doc.discount)}`} />}
+                  {doc.paid > 0 && (
+                    <SummaryRow
+                      label={doc.paymentNote ? `Advance Paid (${doc.paymentNote})` : "Advance Paid"}
+                      value={`-₹${money(doc.paid)}`}
+                    />
+                  )}
                 </dl>
                 <div className="mt-1 flex items-baseline justify-between border-t border-neutral-300 pt-1 text-base font-bold text-gold-dark">
                   <span>{balanceDue < 0 ? "Excess Paid" : "Balance Due"}</span>

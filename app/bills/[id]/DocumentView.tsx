@@ -141,6 +141,7 @@ export default function DocumentView({
         <dl className="space-y-1 rounded-xl border border-foreground/10 p-3 text-sm">
           <Row label="Total" value={rupees(doc.total)} />
           {doc.paid > 0 && <Row label="Paid" value={rupees(doc.paid)} />}
+          {doc.discount > 0 && <Row label="Discount" value={rupees(doc.discount)} />}
           <Row label="Created" value={`${doc.createdBy}, ${doc.createdAt}`} />
           {doc.updatedBy && <Row label="Last edited" value={`${doc.updatedBy}, ${doc.updatedAt}`} />}
           {doc.convertedFrom && (
@@ -230,6 +231,7 @@ export default function DocumentView({
             applyGst: doc.applyGst,
             roundOff: doc.roundOff,
             paid: doc.paid,
+            discount: doc.discount,
             paymentNote: [doc.paymentMethod, doc.paymentNote].filter(Boolean).join(" · "),
             previousBalance,
             signature: doc.signature,

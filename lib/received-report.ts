@@ -8,8 +8,9 @@ import { RECEIVERS } from "./receivers";
 //   - a separate payment (customer_payments, dated by the payment date)
 // A quotation/proforma advance counts only until the document is converted; after that the
 // same money is on the invoice/customer bill, so counting both would double it.
-// Discounts given with separate payments are shown and totalled on their own; they are not money
-// received, so they are never part of the amounts.
+// Discounts are shown and totalled on their own; they are not money received, so they are never part
+// of the amounts. An invoice/customer bill with a discount but no payment is listed with no receiver.
+// A discount on a quotation/proforma isn't counted: it only takes effect once converted.
 // Cancelled entries are listed (for the audit trail) but left out of the totals.
 
 const IST = (col: string) => `to_char(${col} AT TIME ZONE 'Asia/Kolkata', 'DD Mon YYYY, HH12:MI AM')`;
@@ -33,8 +34,8 @@ export type Receipt = {
   customerId: string;
   customerName: string;
   amount: number;
-  discount: number; // given with a separate payment; not part of amount
-  receivedBy: string; // a receiver, or NOT_RECORDED
+  discount: number; // not part of amount
+  receivedBy: string; // a receiver, NOT_RECORDED, or "" when only a discount was given
   detail: string; // payment method / note
   recordedBy: string;
   recordedAt: string;
@@ -59,11 +60,12 @@ export async function getReceivedReport(from: string, to: string, by: string): P
      FROM (
        SELECT 'bill' AS kind, b.id::text AS id, to_char(b.bill_date, 'YYYY-MM-DD') AS date, b.number AS ref,
               b.doc_type AS "docType", b.customer_id::text AS "customerId", b.customer->>'name' AS "customerName",
-              b.paid::float8 AS amount, 0::float8 AS discount, coalesce(b.received_by, $3) AS "receivedBy", concat_ws(' · ', nullif(b.payment_method, ''), nullif(b.payment_note, '')) AS detail,
+              b.paid::float8 AS amount, CASE WHEN b.doc_type IN ('Invoice', 'Customer Bill') THEN b.discount ELSE 0 END::float8 AS discount,
+              CASE WHEN b.paid > 0 THEN coalesce(b.received_by, $3) ELSE '' END AS "receivedBy", concat_ws(' · ', nullif(b.payment_method, ''), nullif(b.payment_note, '')) AS detail,
               b.created_by AS "recordedBy", ${IST("b.created_at")} AS "recordedAt", b.created_at AS "sortAt",
               b.voided_at IS NOT NULL AS voided, b.void_reason AS "voidReason"
        FROM bills b
-       WHERE b.paid > 0 AND b.bill_date BETWEEN $1 AND $2
+       WHERE (b.paid > 0 OR (b.discount > 0 AND b.doc_type IN ('Invoice', 'Customer Bill'))) AND b.bill_date BETWEEN $1 AND $2
          AND NOT EXISTS (SELECT 1 FROM bills c WHERE c.converted_from = b.id AND c.voided_at IS NULL)
        UNION ALL
        SELECT 'payment', p.id::text, to_char(p.paid_on, 'YYYY-MM-DD'), 'Payment', NULL, p.customer_id::text, c.name,
@@ -99,7 +101,7 @@ export async function getReceivedReport(from: string, to: string, by: string): P
 
   const totals = new Map<string, ReceiverTotal>(RECEIVERS.map((n) => [n, { name: n, count: 0, amount: 0 }]));
   for (const r of receipts) {
-    if (r.voided) continue;
+    if (r.voided || !r.receivedBy) continue;
     const t = totals.get(r.receivedBy) ?? { name: r.receivedBy, count: 0, amount: 0 };
     t.count += 1;
     t.amount = Math.round((t.amount + r.amount) * 100) / 100;

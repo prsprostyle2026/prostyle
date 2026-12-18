@@ -90,6 +90,7 @@ export default function BillsTable({ bills }: { bills: BillRow[] }) {
                 <div className="shrink-0 text-right">
                   <p className="font-semibold tabular-nums">{rupees(b.total)}</p>
                   {b.paid > 0 && <p className="text-xs text-foreground/60">paid {rupees(b.paid)}</p>}
+                  {b.discount > 0 && <p className="text-xs text-foreground/60">discount {rupees(b.discount)}</p>}
                 </div>
               </div>
               <p className="mt-1.5 truncate text-sm">
@@ -148,7 +149,10 @@ export default function BillsTable({ bills }: { bills: BillRow[] }) {
                   </Link>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{rupees(b.total)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{b.paid ? rupees(b.paid) : "—"}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                  {b.paid ? rupees(b.paid) : "—"}
+                  {b.discount > 0 && <span className="block text-xs text-foreground/60">discount {rupees(b.discount)}</span>}
+                </td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                   {b.balanceAfter === null ? <span className="text-xs text-foreground/50">—</span> : balanceLabel(b.balanceAfter)}
                 </td>

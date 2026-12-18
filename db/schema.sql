@@ -107,6 +107,9 @@ CREATE INDEX IF NOT EXISTS bills_date_idx ON bills (bill_date);
 ALTER TABLE bills ADD COLUMN IF NOT EXISTS received_by text;
 -- How the money paid on this document was paid (Cash, UPI, Card...). Null when nothing was paid.
 ALTER TABLE bills ADD COLUMN IF NOT EXISTS payment_method text;
+-- Discount given on this document at billing: reduces what the customer owes, like the amount paid,
+-- but no money was received for it. It doesn't change the total, taxable value or tax.
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS discount numeric(12,2) NOT NULL DEFAULT 0 CHECK (discount >= 0);
 
 -- Last number used per document type and financial year.
 CREATE TABLE IF NOT EXISTS doc_counters (
@@ -201,13 +204,13 @@ CREATE INDEX IF NOT EXISTS enquiries_created_idx ON enquiries (created_at DESC);
 -- ---------------------------------------------------------------------------
 
 -- Every entry on a customer's account: debit = billed, credit = paid (including any discount given
--- with the payment; the discount column says how much of the credit that is).
+-- with the bill or payment; the discount column says how much of the credit that is).
 -- The opening balance (if any) comes first: created_at '-infinity' sorts it before anything
 -- else on its date. entry_id is the customer's id. Casts keep the column types unchanged.
 CREATE OR REPLACE VIEW customer_ledger_entries AS
 SELECT customer_id, 'bill'::text AS kind, id AS entry_id, doc_type, number AS ref,
-       bill_date AS entry_date, created_at, total AS debit, paid AS credit, payment_note AS note,
-       0::numeric(12,2) AS discount
+       bill_date AS entry_date, created_at, total AS debit, (paid + discount)::numeric(12,2) AS credit, payment_note AS note,
+       discount
 FROM bills
 WHERE doc_type IN ('Invoice', 'Customer Bill') AND voided_at IS NULL
 UNION ALL
@@ -232,21 +235,21 @@ FROM customer_ledger_entries e;
 
 -- Totals per customer:
 -- pending = opening balance + (Invoices + Customer Bills) - paid on them - separate payments
---           - discounts given with those payments.
+--           - discounts given on either.
 CREATE OR REPLACE VIEW customer_balances AS
 SELECT c.id AS customer_id,
        coalesce(b.billed, 0)        AS billed,
        coalesce(b.paid_on_bills, 0) AS paid_on_bills,
        coalesce(p.payments, 0)      AS payments,
        c.opening_balance + coalesce(b.billed, 0) - coalesce(b.paid_on_bills, 0) - coalesce(p.payments, 0)
-         - coalesce(p.discounts, 0)  AS pending,
+         - coalesce(b.discounts, 0) - coalesce(p.discounts, 0) AS pending,
        coalesce(b.bill_count, 0)    AS bill_count,
        coalesce(b.invoice_count, 0) AS invoice_count,
        coalesce(b.customer_bill_count, 0) AS customer_bill_count,
        c.opening_balance            AS opening_balance,
-       coalesce(p.discounts, 0)     AS discounts
+       coalesce(b.discounts, 0) + coalesce(p.discounts, 0) AS discounts
 FROM customers c
-LEFT JOIN (SELECT customer_id, sum(total) AS billed, sum(paid) AS paid_on_bills, count(*)::int AS bill_count,
+LEFT JOIN (SELECT customer_id, sum(total) AS billed, sum(paid) AS paid_on_bills, sum(discount) AS discounts, count(*)::int AS bill_count,
                   (count(*) FILTER (WHERE doc_type = 'Invoice'))::int AS invoice_count,
                   (count(*) FILTER (WHERE doc_type = 'Customer Bill'))::int AS customer_bill_count
            FROM bills
