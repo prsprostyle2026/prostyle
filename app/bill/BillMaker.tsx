@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { balanceLabel } from "@/lib/format";
 import { discountError, maxDiscount } from "@/lib/discount";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
@@ -67,7 +67,7 @@ function isoDate(d: Date) {
 
 const EMPTY_CUSTOMER: DocCustomer = { name: "", gstin: "", phone: "", email: "", details: "", placeOfSupply: "29-KARNATAKA" };
 
-export default function BillMaker({ initial }: { initial?: InitialDoc }) {
+export default function BillMaker({ initial, onSavedAndLeft }: { initial?: InitialDoc; onSavedAndLeft: () => void }) {
   const router = useRouter();
   const mode = initial?.mode ?? "new";
   const editing = mode === "edit";
@@ -105,6 +105,20 @@ export default function BillMaker({ initial }: { initial?: InitialDoc }) {
   const [balanceError, setBalanceError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+
+  // The page stays mounted but hidden after navigating away. Once saved, reset it then rather than in
+  // save(), so the form doesn't flash blank or allow a second save while the document opens.
+  const saved = useRef(false);
+  const resetIfSaved = useEffectEvent(() => {
+    if (!saved.current) return;
+    saved.current = false;
+    setSaving(false);
+    onSavedAndLeft();
+  });
+  useLayoutEffect(() => {
+    resetIfSaved(); // the save finished while the page was already hidden
+    return () => resetIfSaved();
+  }, []);
 
   const isBilling = isBillingType(docType);
   const isCustomerBill = docType === "Customer Bill";
@@ -195,6 +209,7 @@ export default function BillMaker({ initial }: { initial?: InitialDoc }) {
         setSaving(false);
         return;
       }
+      saved.current = true;
       // Open the saved document, which has the Share PDF and Print buttons.
       router.push(`/bills/${result.id}?saved=1`);
     } catch {
