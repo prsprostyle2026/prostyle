@@ -8,16 +8,23 @@ import BillSheet from "../../bill/BillSheet";
 import FitToWidth from "../../components/FitToWidth";
 import { voidDocument } from "../../bill/bills";
 import { COPY_LABELS, isOfferType } from "../../bill/docTypes";
+import SendToCustomer from "./SendToCustomer";
 import { downloadFile, pdfFileName, sheetToPdf } from "../../bill/pdf";
 
 export default function DocumentView({
   doc,
   previousBalance,
   justSaved,
+  pending,
+  linkPath,
+  siteUrl,
 }: {
   doc: DocRecord;
   previousBalance: number;
   justSaved: boolean;
+  pending: number; // everything the customer owes now
+  linkPath: string; // the private page customers can open
+  siteUrl: string;
 }) {
   const [copyLabel, setCopyLabel] = useState(COPY_LABELS[0]);
   const [voidState, voidAction, voiding] = useActionState(voidDocument.bind(null, doc.id), undefined);
@@ -101,9 +108,11 @@ export default function DocumentView({
         {justSaved && !doc.voided && (
           <div role="status" className="rounded-xl border border-green-600/30 bg-green-600/10 p-3 text-sm">
             <p className="font-bold">Saved {doc.number}.</p>
-            <p className="mt-0.5 text-foreground/70">Share the PDF with the customer or print it.</p>
+            <p className="mt-0.5 text-foreground/70">Send it on WhatsApp, share the PDF or print it.</p>
           </div>
         )}
+
+        {!doc.voided && <SendToCustomer doc={doc} pending={pending} linkPath={linkPath} siteUrl={siteUrl} />}
 
         <div className="grid grid-cols-2 gap-2">
           <button

@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "How Prostyle Sports Wear collects, uses and protects the personal information you share with us.",
 };
 
-const UPDATED = "11 December 2026";
+const UPDATED = "28 December 2026";
 
 // Public privacy policy. Keep it in step with what the site actually collects (enquiry form,
 // tournament registrations, staff sign-in cookie) whenever a form changes.
@@ -58,6 +58,10 @@ export default function PrivacyPage() {
             Only Prostyle staff who need it to handle your enquiry, order or registration. We share details with others
             only when needed to deliver what you asked for (for example, your name, phone number and address with a
             courier), or when the law requires it.
+          </p>
+          <p>
+            We may send you a private link to your bill or quotation. Anyone who has that link can open that document, so
+            share it only with people you trust.
           </p>
           <p>
             Aadhaar cards, ID cards and payment proofs are used only for verification and are never shown publicly.

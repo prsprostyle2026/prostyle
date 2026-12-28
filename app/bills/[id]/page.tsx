@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
-import { getBalanceBefore, getDocument } from "@/lib/documents";
+import { billLinkPath } from "@/lib/bill-link";
+import { getBalanceBefore, getDocument, getPendingBalance } from "@/lib/documents";
+import { SITE_URL } from "@/lib/site";
 import StaffBar from "../../components/StaffBar";
 import DocumentView from "./DocumentView";
 
@@ -31,12 +33,15 @@ async function DocumentContent({
   const doc = await getDocument(id);
   if (!doc) notFound();
   // A Customer Bill prints the customer's balance just before it, worked out from the ledger.
-  const previousBalance = doc.docType === "Customer Bill" ? await getBalanceBefore(doc.id) : 0;
+  const [previousBalance, pending] = await Promise.all([
+    doc.docType === "Customer Bill" ? getBalanceBefore(doc.id) : 0,
+    getPendingBalance(doc.customerId),
+  ]);
 
   return (
     <>
       <StaffBar user={user} />
-      <DocumentView doc={doc} previousBalance={previousBalance} justSaved={sp.saved === "1"} />
+      <DocumentView doc={doc} previousBalance={previousBalance} justSaved={sp.saved === "1"} pending={pending} linkPath={billLinkPath(doc.id)} siteUrl={SITE_URL} />
     </>
   );
 }

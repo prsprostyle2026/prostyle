@@ -14,8 +14,8 @@ Built with Next.js and PostgreSQL.
 
    ```
    DATABASE_URL=postgres://user:password@localhost:5432/prostyle
-   AUTH_SECRET=<long random string, used to sign staff sign-in cookies>
-   SITE_URL=https://<your domain>        # public address, for Google and share previews
+   AUTH_SECRET=<long random string, signs staff sign-ins and customers' bill links; changing it breaks links already sent>
+   SITE_URL=https://<your domain>        # public address, for Google, share previews and the bill links sent to customers
 
    # Optional: GSTIN lookup in the customer forms (Cashfree Secure ID)
    CASHFREE_CLIENT_ID=...
