@@ -5,8 +5,9 @@ export default function TeamLogo({ name, url, size = 40, className = "" }: { nam
   const style = { width: size, height: size };
   if (url) {
     return (
+      // Padding in px: a % would be of the parent's width, and in a wide panel leaves no room for the image.
       // eslint-disable-next-line @next/next/no-img-element -- uploaded team logo
-      <img src={url} alt="" style={style} className={`shrink-0 rounded-full bg-white object-contain p-[6%] ring-1 ring-black/10 ${className}`} />
+      <img src={url} alt="" style={{ ...style, padding: size * 0.06 }} className={`shrink-0 rounded-full bg-white object-contain ring-1 ring-black/10 ${className}`} />
     );
   }
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
