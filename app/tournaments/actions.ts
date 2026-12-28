@@ -4,8 +4,8 @@ import { isValidPhone, phoneKey } from "@/app/bill/phone";
 import { withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
 import {
-  AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, IMAGE_TYPES, JERSEY_SIZES, LIMITS, PAYMENT_PROOF_TYPES, PLAYER_ROLES, PROFILE_LIMITS,
-  TEAM_LIMITS, TEAM_SIZE, startSql, teamField,
+  AADHAAR_TYPES, BATTING_STYLES, BOWLING_STYLES, EMAIL_RE, IMAGE_TYPES, JERSEY_SIZES, LIMITS, PAYMENT_PROOF_TYPES, PAYMENT_REF_RE, PLAYER_ROLES,
+  PROFILE_LIMITS, TEAM_LIMITS, TEAM_SIZE, startSql, teamField,
 } from "@/lib/tournament-options";
 import { type CheckedFile, readUpload, saveUpload } from "@/lib/uploads";
 
@@ -13,9 +13,6 @@ export type RegisterState =
   | { ok: true; name: string; tournament: string; regNo?: number }
   | { ok: false; error: string; values: Record<string, string> }
   | undefined;
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PAYMENT_REF_RE = /^[A-Za-z0-9-]{6,40}$/;
 
 // A player registers for a tournament from its public page. Staff check the payment and
 // documents at /manage/tournaments/<id>.
@@ -32,7 +29,7 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
     city: get("city", PROFILE_LIMITS.city),
     jerseySize: get("jerseySize", 10),
     jerseyName: get("jerseyName", PROFILE_LIMITS.jerseyName).toUpperCase(),
-    jerseyNumber: get("jerseyNumber", 3),
+    jerseyNumber: get("jerseyNumber", PROFILE_LIMITS.jerseyNumber),
     previousTeam: get("previousTeam", PROFILE_LIMITS.previousTeam),
     achievements: get("achievements", PROFILE_LIMITS.achievements),
   };
@@ -54,7 +51,6 @@ export async function registerPlayer(tournamentId: string, _prev: RegisterState,
   if (jerseyGiven) {
     if (!JERSEY_SIZES.includes(values.jerseySize)) return fail("Please choose a jersey size.");
     if (values.jerseyName && !/^[A-Z .'-]+$/.test(values.jerseyName)) return fail("The name on the jersey can only have letters, spaces and dots.");
-    if (values.jerseyNumber && !/^\d{1,3}$/.test(values.jerseyNumber)) return fail("The jersey number must be 0 to 999.");
   }
 
   const paymentProof = await readUpload(formData.get("paymentProof"), "Payment screenshot", PAYMENT_PROOF_TYPES);
@@ -159,7 +155,7 @@ export async function registerTeam(tournamentId: string, _prev: TeamRegisterStat
       bowling: get(teamField(i, "bowling"), 40),
       jerseySize: get(teamField(i, "jerseySize"), 10),
       jerseyName: get(teamField(i, "jerseyName"), PROFILE_LIMITS.jerseyName).toUpperCase(),
-      jerseyNumber: get(teamField(i, "jerseyNumber"), 3),
+      jerseyNumber: get(teamField(i, "jerseyNumber"), PROFILE_LIMITS.jerseyNumber),
     };
     players.push(p);
     for (const [k, v] of Object.entries(p)) values[teamField(i, k)] = v;
@@ -180,7 +176,6 @@ export async function registerTeam(tournamentId: string, _prev: TeamRegisterStat
   if (!(Number.isInteger(captain) && captain >= 0 && captain < count)) return fail("Choose the team captain.");
 
   const seenPhones = new Map<string, number>();
-  const seenNumbers = new Map<string, number>();
   for (const [i, p] of players.entries()) {
     const n = `Player ${i + 1}`;
     if (p.name.length < 2) return fail(`${n}: please enter the player's name.`);
@@ -195,12 +190,6 @@ export async function registerTeam(tournamentId: string, _prev: TeamRegisterStat
     if (!(BOWLING_STYLES as readonly string[]).includes(p.bowling)) return fail(`${who}: please choose the bowling style (or Does not bowl).`);
     if (p.jerseySize && !JERSEY_SIZES.includes(p.jerseySize)) return fail(`${who}: please choose a jersey size.`);
     if (p.jerseyName && !/^[A-Z .'-]+$/.test(p.jerseyName)) return fail(`${who}: the name on the jersey can only have letters, spaces and dots.`);
-    if (p.jerseyNumber) {
-      if (!/^\d{1,3}$/.test(p.jerseyNumber)) return fail(`${who}: the jersey number must be 0 to 999.`);
-      const num = String(Number(p.jerseyNumber));
-      if (seenNumbers.has(num)) return fail(`${who} has the same jersey number as player ${seenNumbers.get(num)! + 1}.`);
-      seenNumbers.set(num, i);
-    }
   }
 
   const paymentProof = await readUpload(formData.get("paymentProof"), "Payment screenshot", PAYMENT_PROOF_TYPES);

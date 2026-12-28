@@ -1,5 +1,6 @@
 import "server-only";
-import { query } from "./db";
+import type { SessionUser } from "./auth";
+import { query, type PoolClient } from "./db";
 import { isUuid } from "./documents";
 
 // Tournament users are rows in staff_users with role = 'tournament'. Staff give them access to
@@ -31,6 +32,14 @@ export async function getAllowedTournamentIds(userId: string): Promise<string[]>
 export async function canSeeTournament(userId: string, tournamentId: string): Promise<boolean> {
   if (!isUuid(tournamentId)) return false;
   const { rows } = await query("SELECT 1 FROM tournament_user_access WHERE user_id = $1 AND tournament_id = $2", [userId, tournamentId]);
+  return rows.length > 0;
+}
+
+// Staff may check and correct any tournament's registrations; a tournament login only those of the
+// tournaments it was given. Runs in the transaction that makes the change.
+export async function mayManageTournament(db: PoolClient, user: SessionUser, tournamentId: string): Promise<boolean> {
+  if (user.role === "staff") return true;
+  const { rows } = await db.query("SELECT 1 FROM tournament_user_access WHERE user_id = $1 AND tournament_id = $2", [user.id, tournamentId]);
   return rows.length > 0;
 }
 

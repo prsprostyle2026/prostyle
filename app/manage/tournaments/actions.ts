@@ -3,12 +3,13 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { diff, writeAudit } from "@/lib/audit";
-import { MIN_PASSWORD_LENGTH, USERNAME_RULE, hashPassword, requireAnyUser, requireUser, type SessionUser } from "@/lib/auth";
-import { query, withTransaction, type PoolClient } from "@/lib/db";
+import { MIN_PASSWORD_LENGTH, USERNAME_RULE, hashPassword, requireAnyUser, requireUser } from "@/lib/auth";
+import { query, withTransaction } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
 import { rupees } from "@/lib/format";
 import { whenLabel } from "@/lib/tournaments";
 import { IMAGE_TYPES, LIMITS, REG_STATUS_LABELS, START_WEEKS, TEAM_SIZE, weekOfMonth, TOURNAMENT_KINDS, TOURNAMENT_KIND_LABELS, type TournamentKind, isRegStatus } from "@/lib/tournament-options";
+import { mayManageTournament } from "@/lib/tournament-users";
 import { readUpload, saveUpload } from "@/lib/uploads";
 
 export type TournamentFormState = { error?: string; values?: Record<string, string> } | undefined;
@@ -172,13 +173,6 @@ export async function saveTournament(id: string | null, _prev: TournamentFormSta
 
 export type StatusState = { error?: string; saved?: boolean } | undefined;
 
-// Staff may check any tournament's registrations; a tournament login only those of the tournaments it was given.
-async function mayCheck(db: PoolClient, user: SessionUser, tournamentId: string) {
-  if (user.role === "staff") return true;
-  const { rows } = await db.query("SELECT 1 FROM tournament_user_access WHERE user_id = $1 AND tournament_id = $2", [user.id, tournamentId]);
-  return rows.length > 0;
-}
-
 // Staff, or the tournament's organiser login, confirm a registration once the payment and Aadhaar
 // are checked, or reject it.
 export async function setRegistrationStatus(registrationId: string, _prev: StatusState, formData: FormData): Promise<StatusState> {
@@ -198,7 +192,7 @@ export async function setRegistrationStatus(registrationId: string, _prev: Statu
       [registrationId],
     );
     const r = rows[0];
-    if (!r || !(await mayCheck(db, user, r.tournament_id))) return "This registration no longer exists.";
+    if (!r || !(await mayManageTournament(db, user, r.tournament_id))) return "This registration no longer exists.";
     if (r.status === status && r.status_note === note) return null;
     await db.query(
       "UPDATE tournament_registrations SET status = $2, status_note = $3, updated_by = $4, updated_at = now() WHERE id = $1",
@@ -243,7 +237,7 @@ export async function setTeamStatus(teamId: string, _prev: StatusState, formData
       [teamId],
     );
     const tm = rows[0];
-    if (!tm || !(await mayCheck(db, user, tm.tournament_id))) return "This team no longer exists.";
+    if (!tm || !(await mayManageTournament(db, user, tm.tournament_id))) return "This team no longer exists.";
     if (tm.status === status && tm.status_note === note) return null;
     await db.query("UPDATE tournament_teams SET status = $2, status_note = $3, updated_by = $4, updated_at = now() WHERE id = $1", [teamId, status, note, actor]);
     await db.query(

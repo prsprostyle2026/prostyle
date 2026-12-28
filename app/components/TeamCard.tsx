@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { telHref } from "@/lib/contact";
 import { REG_STATUS_LABELS } from "@/lib/tournament-options";
-import type { Registration, Team } from "@/lib/tournaments";
+import type { Registration, Team, Tournament } from "@/lib/tournaments";
+import { EditTeam } from "./EditRegistration";
 import RegistrationCard from "./RegistrationCard";
 
 // A corporate team: company, contact, the team's payment and its players (collapsed).
 // Staff and tournament logins pass the confirm/reject form as `children`.
-export default function TeamCard({ team, players, n, children }: { team: Team; players: Registration[]; n: number; children?: ReactNode }) {
+export default function TeamCard({ team, t, players, n, children }: { team: Team; t: Tournament; players: Registration[]; n: number; children?: ReactNode }) {
   const badge = { pending: "bg-accent text-accent-foreground", confirmed: "bg-green-600 text-white", rejected: "bg-foreground/10 text-foreground/70" }[team.status];
   const captain = players.find((p) => p.isCaptain);
   return (
@@ -45,12 +46,13 @@ export default function TeamCard({ team, players, n, children }: { team: Team; p
         </p>
         {team.statusNote && <p className="text-xs"><span className="text-foreground/60">Note:</span> {team.statusNote}</p>}
       </div>
+      <EditTeam team={team} paid={t.entryFee > 0} />
       {children}
       <details className="mt-3 rounded-lg border border-foreground/10">
         <summary className="cursor-pointer select-none px-3 py-2 text-sm font-semibold">Players, documents and photos ({players.length})</summary>
         <ul className="space-y-2 border-t border-foreground/10 p-2">
           {players.map((p, i) => (
-            <RegistrationCard key={p.id} r={p} n={i + 1} inTeam />
+            <RegistrationCard key={p.id} r={p} t={t} n={i + 1} inTeam />
           ))}
         </ul>
       </details>

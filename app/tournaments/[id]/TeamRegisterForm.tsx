@@ -287,7 +287,7 @@ function PlayerBlock({ i, v, jerseyEnabled, isCaptain, onCaptain, onRemove }: {
                 <input name={name("jerseyName")} maxLength={PROFILE_LIMITS.jerseyName} placeholder="e.g. RAHUL" defaultValue={val("jerseyName")} className={`${inputCls} uppercase`} />
               </Field>
               <Field label="Number">
-                <input name={name("jerseyNumber")} inputMode="numeric" pattern="\d{1,3}" maxLength={3} placeholder="18" defaultValue={val("jerseyNumber")} className={inputCls} />
+                <input name={name("jerseyNumber")} maxLength={PROFILE_LIMITS.jerseyNumber} placeholder="18" defaultValue={val("jerseyNumber")} className={inputCls} />
               </Field>
             </div>
           </>

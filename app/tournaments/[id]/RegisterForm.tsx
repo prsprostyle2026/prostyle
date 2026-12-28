@@ -188,7 +188,7 @@ export default function RegisterForm({
               <input name="jerseyName" maxLength={PROFILE_LIMITS.jerseyName} placeholder="e.g. RAHUL" defaultValue={v?.jerseyName} className={`${inputCls} uppercase`} />
             </Field>
             <Field label="Preferred number" hint="Optional">
-              <input name="jerseyNumber" inputMode="numeric" pattern="\d{1,3}" maxLength={3} placeholder="e.g. 18" defaultValue={v?.jerseyNumber} className={inputCls} />
+              <input name="jerseyNumber" maxLength={PROFILE_LIMITS.jerseyNumber} placeholder="e.g. 18" defaultValue={v?.jerseyNumber} className={inputCls} />
             </Field>
           </div>
         </Step>

@@ -137,7 +137,7 @@ async function Content({ params, searchParams }: {
           ) : (
             <ul className="mt-3 space-y-3">
               {teams.map((tm, i) => (
-                <TeamCard key={tm.id} team={tm} players={regs.filter((r) => r.teamId === tm.id)} n={i + 1}>
+                <TeamCard key={tm.id} team={tm} t={t} players={regs.filter((r) => r.teamId === tm.id)} n={i + 1}>
                   <RegistrationStatusForm id={tm.id} status={tm.status} note={tm.statusNote} team />
                 </TeamCard>
               ))}
@@ -175,7 +175,7 @@ async function Content({ params, searchParams }: {
         ) : (
           <ul className="mt-3 space-y-3">
             {shown.map((r) => (
-              <RegistrationCard key={r.id} r={r} n={regs.indexOf(r) + 1}>
+              <RegistrationCard key={r.id} r={r} t={t} n={regs.indexOf(r) + 1}>
                 <RegistrationStatusForm id={r.id} status={r.status} note={r.statusNote} />
               </RegistrationCard>
             ))}

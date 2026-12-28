@@ -181,7 +181,7 @@ async function Content({ params, searchParams }: {
           </div>
         )}
         <p className="mt-3 text-xs text-foreground/60 print:hidden">
-          # is the player&apos;s registration number. Confirm or reject players on the{" "}
+          # is the player&apos;s registration number. Confirm, reject or edit players on the{" "}
           <Link href={`/manage/tournaments/${t.id}`} className="font-semibold text-accent-ink hover:underline">tournament page</Link>.
         </p>
       </main>

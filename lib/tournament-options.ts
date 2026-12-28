@@ -29,6 +29,9 @@ export const LIMITS = {
   note: 300,
 };
 
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const PAYMENT_REF_RE = /^[A-Za-z0-9-]{6,40}$/;
+
 export const fileSizeLabel = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
@@ -59,7 +62,8 @@ export const JERSEY_SIZES: string[] = [
   ...SIZES.filter((s) => s.kids && s.chest >= 28).map((s) => s.size).reverse(),
 ];
 
-export const PROFILE_LIMITS = { city: 80, jerseyName: 14, previousTeam: 120, achievements: 600 };
+// Jersey numbers can be anything, repeats included; the length only stops junk being pasted in.
+export const PROFILE_LIMITS = { city: 80, jerseyName: 14, jerseyNumber: 50, previousTeam: 120, achievements: 600 };
 export const MIN_AGE = 8;
 export const MAX_AGE = 80;
 
