@@ -87,3 +87,21 @@ body {
     font-size: 16px !important;
   }
 }
+
+/* Auction big screen: confetti when a player is sold. */
+.confetti {
+  position: absolute;
+  top: -5vh;
+  border-radius: 2px;
+  animation: confetti-fall 3s ease-in both;
+}
+@keyframes confetti-fall {
+  from {
+    transform: translateY(0) rotate(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(110vh) rotate(720deg);
+    opacity: 0.6;
+  }
+}

@@ -299,8 +299,8 @@ export async function deleteTournament(id: string, confirmName = ""): Promise<{ 
   const actor = await requireUser();
   if (!isUuid(id)) return { error: "This tournament no longer exists." };
   const error = await withTransaction(async (db) => {
-    const { rows } = await db.query<{ name: string; regs: number; banner_id: string | null; upi_qr_id: string | null }>(
-      `SELECT name, banner_id, upi_qr_id, (SELECT count(*)::int FROM tournament_registrations WHERE tournament_id = t.id) AS regs
+    const { rows } = await db.query<{ name: string; regs: number; banner_id: string | null; upi_qr_id: string | null; auction_sponsor_id: string | null }>(
+      `SELECT name, banner_id, upi_qr_id, auction_sponsor_id, (SELECT count(*)::int FROM tournament_registrations WHERE tournament_id = t.id) AS regs
        FROM tournaments t WHERE id = $1 FOR UPDATE`,
       [id],
     );
@@ -323,7 +323,7 @@ export async function deleteTournament(id: string, confirmName = ""): Promise<{ 
     );
     await db.query("DELETE FROM tournaments WHERE id = $1", [id]);
     const files = [
-      t.banner_id, t.upi_qr_id,
+      t.banner_id, t.upi_qr_id, t.auction_sponsor_id,
       ...regs.rows.flatMap((r) => [r.aadhaar_id, r.photo_id, r.payment_proof_id, r.company_id_card_id]),
       ...teams.rows.map((r) => r.payment_proof_id),
       ...auctionTeams.rows.map((r) => r.logo_id),

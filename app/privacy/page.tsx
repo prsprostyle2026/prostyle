@@ -47,6 +47,8 @@ export default function PrivacyPage() {
             <li>
               To run our tournaments: verifying players and payments, forming teams and organising the player auction.
               Player names and photos may be shown at the tournament and on the auction screen.
+              The organiser may also share a live auction page, where anyone with the link can see players&apos; names,
+              photos, city and playing details.
             </li>
             <li>To contact you about your order or registration.</li>
           </Bullets>

@@ -3,9 +3,9 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { AuctionState } from "@/lib/auction";
 import { points } from "@/lib/tournament-options";
+import { RETAINED_LABELS, squadOf } from "@/lib/auction-rules";
+import RoleBalance from "./RoleBalance";
 import TeamLogo from "./TeamLogo";
-
-const byTimeSold = (a: { soldAt: string | null }, b: { soldAt: string | null }) => (a.soldAt ?? "").localeCompare(b.soldAt ?? "");
 
 // One team over the whole window: its purse and every player it has bought. Opened from a team's name
 // or logo on the auction page and the big screen. It reads the auction state, so it stays up to date.
@@ -40,7 +40,7 @@ export default function TeamView({ s, teamId, onClose }: { s: AuctionState; team
   }, []);
 
   if (!t) return null;
-  const squad = s.players.filter((p) => p.status === "sold" && p.teamId === t.id).sort(byTimeSold);
+  const squad = squadOf(s, t.id);
   const needs = Math.max(0, s.settings.minSquad - t.squad);
 
   return (
@@ -65,6 +65,7 @@ export default function TeamView({ s, teamId, onClose }: { s: AuctionState; team
           <div className="min-w-0">
             <h2 className="break-words text-4xl font-black uppercase italic leading-none tracking-tight sm:text-6xl">{t.name}</h2>
             {t.ownerName && <p className="mt-3 text-lg text-white/70">Owner: {t.ownerName}</p>}
+            <RoleBalance s={s} teamId={t.id} className="mt-3 justify-center gap-x-4 text-base text-white/80 sm:justify-start" />
           </div>
         </header>
 
@@ -88,6 +89,7 @@ export default function TeamView({ s, teamId, onClose }: { s: AuctionState; team
                   <p className="break-words text-lg font-bold leading-tight">
                     {p.regNo !== null && <span className="mr-1.5 text-white/50 tabular-nums">#{p.regNo}</span>}
                     {p.name}
+                    {p.retainedAs && <span className="ml-2 rounded-full bg-gold px-2 py-0.5 align-middle text-[11px] font-black uppercase text-neutral-950">{RETAINED_LABELS[p.retainedAs]}</span>}
                   </p>
                   <p className="text-sm text-white/60">{p.role}</p>
                   <p className="mt-0.5 text-lg font-black tabular-nums text-gold-light">{points(p.price ?? 0)}</p>

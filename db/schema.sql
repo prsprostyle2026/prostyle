@@ -426,7 +426,7 @@ ALTER TABLE tournaments ALTER COLUMN starts_on DROP NOT NULL;
 -- list here would reject files already stored. Team logos are public, like tournament banners.
 ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
 ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check
-  CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card', 'team_logo'));
+  CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card', 'team_logo', 'sponsor_logo'));
 ALTER TABLE auction_teams ADD COLUMN IF NOT EXISTS logo_id uuid REFERENCES uploads(id);
 
 -- Registration number for players of open (auction) tournaments: 1, 2, 3... per tournament, in the
@@ -448,3 +448,36 @@ CREATE TABLE IF NOT EXISTS gstin_lookups (
   fetched_by text NOT NULL,
   fetched_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Auction extras.
+-- Clock: seconds allowed per bid (0 = no clock) and when it was last restarted (null = stopped).
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_timer      int NOT NULL DEFAULT 20 CHECK (auction_timer BETWEEN 0 AND 300);
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_timer_from timestamptz;
+-- Bigger bid steps at higher prices: [{"from": 1000, "step": 100}], lowest price first.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_steps      jsonb NOT NULL DEFAULT '[]';
+-- Fewest of each player type a squad should have: {"Bowler": 3}. Shown as a reminder, not enforced.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_role_min   jsonb NOT NULL DEFAULT '{}';
+-- What the big screen shows between players, and the break message and sponsor logo.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_screen     text NOT NULL DEFAULT 'live' CHECK (auction_screen IN ('live', 'break', 'top', 'squads'));
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_break_text text NOT NULL DEFAULT '';
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_sponsor_id uuid REFERENCES uploads(id);
+-- Public live page (/live/<id>), and owners bidding from their own phones (/bid/<key>). Both off until switched on.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_public     boolean NOT NULL DEFAULT false;
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_owner_bids boolean NOT NULL DEFAULT false;
+-- The secret in a team's private bidding link. A new one stops the old link.
+ALTER TABLE auction_teams ADD COLUMN IF NOT EXISTS bid_key text UNIQUE;
+-- Optional player categories, each with an optional base price. A player's own base price comes first,
+-- then their category's, then the auction's.
+CREATE TABLE IF NOT EXISTS auction_categories (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tournament_id  uuid NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  name           text NOT NULL,
+  base_price     int CHECK (base_price > 0),
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS auction_categories_name_idx ON auction_categories (tournament_id, lower(name));
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS auction_category_id uuid REFERENCES auction_categories(id) ON DELETE SET NULL;
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS auction_base_price  int CHECK (auction_base_price > 0);
+-- Set when a player went straight into a team without bidding.
+ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS auction_retained_as text CHECK (auction_retained_as IN ('captain', 'icon', 'owner', 'retained'));
+CREATE INDEX IF NOT EXISTS tournament_registrations_photo_idx ON tournament_registrations (photo_id);

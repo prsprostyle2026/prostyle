@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { Fragment, startTransition, useActionState, useState, useTransition } from "react";
 import { shrinkFormImages } from "@/app/components/shrinkImage";
-import type { AuctionSettings, AuctionTeam } from "@/lib/auction";
-import { AUCTION_LIMITS, IMAGE_TYPES, points } from "@/lib/tournament-options";
+import type { AuctionPlayer, AuctionSettings, AuctionTeam } from "@/lib/auction";
+import { AUCTION_LIMITS, IMAGE_TYPES, PLAYER_ROLES, PLAYER_ROLE_PLURALS, points } from "@/lib/tournament-options";
+import { MAX_STEPS, RETAINED_LABELS } from "@/lib/auction-rules";
 import { deleteAuctionTeam, saveAuctionSettings, saveAuctionTeam } from "../actions";
 import TeamLogo from "./TeamLogo";
 
@@ -12,10 +13,12 @@ const inputCls =
 const btnCls = "rounded-lg bg-accent px-4 py-2 text-sm font-bold text-accent-foreground shadow-sm hover:bg-accent-hover disabled:opacity-60";
 
 // Purse, base price, bid step, squad sizes, and the teams taking part.
-export default function AuctionSetup({ tournamentId, settings, teams, started }: {
+export default function AuctionSetup({ tournamentId, settings, teams, players, currentId, started }: {
   tournamentId: string;
   settings: AuctionSettings;
   teams: AuctionTeam[];
+  players: AuctionPlayer[];
+  currentId: string | null;
   started: boolean;
 }) {
   const [state, action, saving] = useActionState(saveAuctionSettings.bind(null, tournamentId), undefined);
@@ -39,7 +42,34 @@ export default function AuctionSetup({ tournamentId, settings, teams, started }:
           <Field label="Most players">
             <input name="maxSquad" type="number" min={1} max={40} required defaultValue={settings.maxSquad} className={inputCls} />
           </Field>
+          <Field label="Bid clock in seconds (0 = no clock)" wide>
+            <input name="timer" type="number" min={0} max={300} required defaultValue={settings.timer} className={inputCls} />
+          </Field>
         </div>
+        <details open={settings.steps.length > 0}>
+          <summary className="cursor-pointer text-xs font-bold">Bigger bid steps at higher prices (optional)</summary>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <span className="text-[11px] font-semibold text-foreground/60">From this price</span>
+            <span className="text-[11px] font-semibold text-foreground/60">Bids go up by</span>
+            {Array.from({ length: MAX_STEPS }, (_, i) => (
+              <Fragment key={i}>
+                <input name={`from${i}`} type="number" min={1} defaultValue={settings.steps[i]?.from} placeholder={["1000", "2000"][i]} aria-label={`Bid step ${i + 1}: from price`} className={inputCls} />
+                <input name={`step${i}`} type="number" min={1} defaultValue={settings.steps[i]?.step} placeholder={["100", "200"][i]} aria-label={`Bid step ${i + 1}: step`} className={inputCls} />
+              </Fragment>
+            ))}
+          </div>
+        </details>
+        <details open={Object.keys(settings.roleMin).length > 0}>
+          <summary className="cursor-pointer text-xs font-bold">Fewest of each player type (optional)</summary>
+          <p className="mt-1 text-[11px] text-foreground/60">A reminder in red for teams that are short. It doesn&apos;t stop anyone bidding.</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {PLAYER_ROLES.map((r, i) => (
+              <Field key={r} label={PLAYER_ROLE_PLURALS[r]}>
+                <input name={`role${i}`} type="number" min={0} max={40} defaultValue={settings.roleMin[r] ?? ""} placeholder="0" className={inputCls} />
+              </Field>
+            ))}
+          </div>
+        </details>
         <p className="text-xs leading-relaxed text-foreground/60">
           A team can never bid so much that it couldn&apos;t buy the rest of its fewest players at the base price, and stops bidding once its squad is
           full.{started && " The auction has started: changes apply from the next bid."}
@@ -56,14 +86,14 @@ export default function AuctionSetup({ tournamentId, settings, teams, started }:
         {teams.length > 0 && (
           <ul className="grid gap-3 sm:grid-cols-2">
             {teams.map((t) => (
-              <TeamRow key={`${t.id}|${t.name}|${t.ownerName}|${t.ownerPhone}|${t.logoUrl}`} tournamentId={tournamentId} team={t} />
+              <TeamRow key={`${t.id}|${t.name}|${t.ownerName}|${t.ownerPhone}|${t.logoUrl}`} tournamentId={tournamentId} team={t} players={players} currentId={currentId} />
             ))}
           </ul>
         )}
         {teams.length < AUCTION_LIMITS.maxTeams && (
           <div className="rounded-xl border border-dashed border-foreground/20 p-4">
             <p className="mb-3 text-sm font-semibold">Add a team</p>
-            <TeamForm tournamentId={tournamentId} />
+            <TeamForm tournamentId={tournamentId} players={players} currentId={currentId} />
           </div>
         )}
       </div>
@@ -71,17 +101,20 @@ export default function AuctionSetup({ tournamentId, settings, teams, started }:
   );
 }
 
-function TeamRow({ tournamentId, team }: { tournamentId: string; team: AuctionTeam }) {
+type Pool = { players: AuctionPlayer[]; currentId: string | null };
+
+function TeamRow({ tournamentId, team, players, currentId }: { tournamentId: string; team: AuctionTeam } & Pool) {
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   if (editing) {
     return (
       <li className="rounded-xl border border-accent/50 bg-background p-4 sm:col-span-2">
-        <TeamForm tournamentId={tournamentId} team={team} onDone={() => setEditing(false)} />
+        <TeamForm tournamentId={tournamentId} team={team} players={players} currentId={currentId} onDone={() => setEditing(false)} />
       </li>
     );
   }
+  const kept = players.filter((p) => p.teamId === team.id && p.retainedAs);
   return (
     <li className="flex items-center gap-3 rounded-xl border border-foreground/10 bg-background p-3 shadow-sm">
       <TeamLogo name={team.name} url={team.logoUrl} size={48} />
@@ -93,6 +126,11 @@ function TeamRow({ tournamentId, team }: { tournamentId: string; team: AuctionTe
         <p className="text-xs text-foreground/60">
           {team.squad} players · {points(team.purseLeft)} left
         </p>
+        {kept.map((p) => (
+          <p key={p.id} className="truncate text-xs">
+            <span className="font-bold text-accent-ink">{RETAINED_LABELS[p.retainedAs!]}:</span> {p.name}
+          </p>
+        ))}
         {error && <p role="alert" className="text-xs font-medium text-danger">{error}</p>}
       </div>
       <div className="flex shrink-0 flex-col gap-1 text-xs">
@@ -115,7 +153,7 @@ function TeamRow({ tournamentId, team }: { tournamentId: string; team: AuctionTe
   );
 }
 
-function TeamForm({ tournamentId, team, onDone }: { tournamentId: string; team?: AuctionTeam; onDone?: () => void }) {
+function TeamForm({ tournamentId, team, players, currentId, onDone }: { tournamentId: string; team?: AuctionTeam; onDone?: () => void } & Pool) {
   const [formKey, setFormKey] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
   const [name, setName] = useState(team?.name ?? "");
@@ -129,10 +167,20 @@ function TeamForm({ tournamentId, team, onDone }: { tournamentId: string; team?:
     }
     return r;
   }, undefined);
+  const free = players.filter((p) => p.status !== "sold" && p.id !== currentId);
   const shown = preview ?? team?.logoUrl ?? null;
   return (
     // A new form after each added team, so the fields clear.
-    <form key={formKey} action={action} className="space-y-3">
+    // Sent from onSubmit, because a form's own action clears the fields even when there's a mistake to fix.
+    <form
+      key={formKey}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        startTransition(() => action(fd));
+      }}
+      className="space-y-3"
+    >
       <div className="flex items-start gap-4">
         <label className="group relative shrink-0 cursor-pointer" title="Choose a logo">
           <TeamLogo name={name || "?"} url={shown} size={72} />
@@ -174,6 +222,26 @@ function TeamForm({ tournamentId, team, onDone }: { tournamentId: string; team?:
           </Field>
         </div>
       </div>
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-semibold text-foreground/70">Captain and icon player (optional)</legend>
+        <p className="text-[11px] text-foreground/60">
+          They join the team without bidding. The price comes out of the purse; use 0 if they cost nothing. The list has confirmed players who aren&apos;t in a team yet.
+          {team && " To change one already added, use Edit under Squads."}
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(["captain", "icon"] as const).map((as) => (
+            <div key={as} className="flex gap-2">
+              <select name={`${as}Id`} defaultValue="" aria-label={RETAINED_LABELS[as]} className={`${inputCls} min-w-0 flex-1`}>
+                <option value="">{team ? `Add ${as === "icon" ? "an icon player" : "a captain"}` : `No ${RETAINED_LABELS[as].toLowerCase()}`}</option>
+                {free.map((p) => (
+                  <option key={p.id} value={p.id}>{p.regNo !== null ? `#${p.regNo} ` : ""}{p.name} ({p.role})</option>
+                ))}
+              </select>
+              <input name={`${as}Price`} type="number" min={0} placeholder="Price: 0" aria-label={`${RETAINED_LABELS[as]} price in points`} title="Price in points" className={`${inputCls} !w-24 shrink-0`} />
+            </div>
+          ))}
+        </div>
+      </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={saving} className={btnCls}>{saving ? "Saving…" : team ? "Save team" : "+ Add team"}</button>
         {onDone && (

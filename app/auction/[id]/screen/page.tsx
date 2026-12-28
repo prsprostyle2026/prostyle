@@ -23,5 +23,5 @@ async function Content({ params }: { params: PageProps<"/auction/[id]/screen">["
   await requireAuctionAccess(id);
   const s = await getAuctionState(id);
   if (!s) notFound();
-  return <AuctionScreen initial={s} />;
+  return <AuctionScreen initial={s} stateUrl={`/auction/${id}/state`} />;
 }

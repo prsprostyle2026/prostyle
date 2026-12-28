@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getAuctionState, requireAuctionAccess } from "@/lib/auction";
+import { getAuctionState, getBidPaths, requireAuctionAccess } from "@/lib/auction";
 import { points } from "@/lib/tournament-options";
+import { SITE_URL } from "@/lib/site";
 import StaffBar from "../../components/StaffBar";
 import { PageTitle, btn } from "../../tournaments/ui";
 import AuctionConsole from "./AuctionConsole";
 import AuctionSetup from "./AuctionSetup";
+import PlayerSetup from "./PlayerSetup";
+import SharePanel from "./SharePanel";
 
 export const metadata: Metadata = {
   title: "Player auction: Prostyle Sports Wear",
@@ -27,6 +30,7 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
   const user = await requireAuctionAccess(id);
   const s = await getAuctionState(id);
   if (!s) notFound();
+  const bidPaths = s.ownerBids ? await getBidPaths(id) : {};
   const back = user.role === "staff" ? `/manage/tournaments/${id}` : `/my-tournaments/${id}`;
   const sold = s.players.filter((p) => p.status === "sold");
   const started = sold.length > 0 || s.players.some((p) => p.status === "unsold") || s.currentId !== null;
@@ -45,6 +49,11 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
             actions={
               s.kind === "open" && (
                 <>
+                  {sold.length > 0 && (
+                    <Link href={`/auction/${id}/squads`} className={btn.outline}>
+                      Squad sheets
+                    </Link>
+                  )}
                   {sold.length > 0 && (
                     <a href={`/auction/${id}/export`} className={btn.outline}>
                       Download squads CSV
@@ -72,7 +81,23 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
                 Auction setup: purse, base price and teams ({s.teams.length})
               </summary>
               <div className="border-t border-foreground/10 p-4 sm:p-5">
-                <AuctionSetup tournamentId={id} settings={s.settings} teams={s.teams} started={started} />
+                <AuctionSetup tournamentId={id} settings={s.settings} teams={s.teams} players={s.players} currentId={s.currentId} started={started} />
+              </div>
+            </details>
+            {s.players.length > 0 && (
+              <details className="mt-3 rounded-2xl border border-foreground/10 shadow-sm">
+                <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold">Players: categories, base prices, captains and retained</summary>
+                <div className="border-t border-foreground/10 p-4 sm:p-5">
+                  <PlayerSetup s={s} />
+                </div>
+              </details>
+            )}
+            <details className="mt-3 rounded-2xl border border-foreground/10 shadow-sm">
+              <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold">
+                Sharing: public live page ({s.publicLive ? "on" : "off"}), owners&apos; phones ({s.ownerBids ? "on" : "off"}), sponsor logo
+              </summary>
+              <div className="border-t border-foreground/10 p-4 sm:p-5">
+                <SharePanel s={s} bidPaths={bidPaths} siteUrl={SITE_URL} />
               </div>
             </details>
             {s.players.length === 0 ? (
