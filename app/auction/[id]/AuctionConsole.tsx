@@ -5,6 +5,7 @@ import type { AuctionPlayer, AuctionState, AuctionTeam } from "@/lib/auction";
 import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, points, regNoQuery } from "@/lib/tournament-options";
 import { editResult, placeBid, putOnBlock, sellPlayer, undoBid, undoResult, unsoldPlayer, withdrawPlayer, type AuctionResult } from "../actions";
 import TeamLogo from "./TeamLogo";
+import TeamView from "./TeamView";
 
 type Run = (fn: () => Promise<AuctionResult>, after?: () => void) => void;
 
@@ -12,6 +13,7 @@ type Run = (fn: () => Promise<AuctionResult>, after?: () => void) => void;
 export default function AuctionConsole({ s }: { s: AuctionState }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
+  const [viewing, setViewing] = useState<string | null>(null); // team shown full screen
   const run: Run = (fn, after) =>
     start(async () => {
       const r = await fn();
@@ -25,6 +27,8 @@ export default function AuctionConsole({ s }: { s: AuctionState }) {
   const sold = s.players.filter((p) => p.status === "sold");
 
   return (
+    <>
+    {viewing && <TeamView s={s} teamId={viewing} onClose={() => setViewing(null)} />}
     <div className="mt-6 space-y-8">
       <Progress total={s.players.length} sold={sold.length} unsold={unsold.length} />
       {error && (
@@ -39,11 +43,12 @@ export default function AuctionConsole({ s }: { s: AuctionState }) {
         ) : (
           <NextPlayer s={s} available={available} unsold={unsold} pending={pending} run={run} />
         )}
-        <Purses s={s} />
+        <Purses s={s} onOpen={setViewing} />
       </div>
 
-      <Squads s={s} pending={pending} run={run} />
+      <Squads s={s} pending={pending} run={run} onOpen={setViewing} />
     </div>
+    </>
   );
 }
 
@@ -208,28 +213,30 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-// Every team's purse at a glance.
-function Purses({ s }: { s: AuctionState }) {
+// Every team's purse at a glance. A team opens full screen, with its players.
+function Purses({ s, onOpen }: { s: AuctionState; onOpen: (teamId: string) => void }) {
   const sorted = [...s.teams].sort((a, b) => b.purseLeft - a.purseLeft);
   return (
     <aside aria-label="Team purses" className="h-fit rounded-2xl border border-foreground/10 p-4 shadow-sm">
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-foreground/60">Purse left</p>
-      <ul className="mt-3 space-y-3">
+      <ul className="mt-2 space-y-1">
         {sorted.map((t) => (
-          <li key={t.id} className="flex items-center gap-3">
+          <li key={t.id}>
+            <button type="button" onClick={() => onOpen(t.id)} title={`See ${t.name}'s players`} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5">
             <TeamLogo name={t.name} url={t.logoUrl} size={32} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline justify-between gap-2 text-sm">
+            <span className="block min-w-0 flex-1">
+              <span className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="truncate font-semibold">{t.name}</span>
                 <span className="shrink-0 font-bold tabular-nums">{points(t.purseLeft)}</span>
-              </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-foreground/10">
-                <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(0, (t.purseLeft / s.settings.purse) * 100)}%` }} />
-              </div>
-              <p className="mt-0.5 text-[11px] text-foreground/55">
+              </span>
+              <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-foreground/10">
+                <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(0, (t.purseLeft / s.settings.purse) * 100)}%` }} />
+              </span>
+              <span className="mt-0.5 block text-[11px] text-foreground/55">
                 {t.squad}/{s.settings.maxSquad} players{t.squad < s.settings.minSquad ? ` · needs ${s.settings.minSquad - t.squad} more` : ""}
-              </p>
-            </div>
+              </span>
+            </span>
+            </button>
           </li>
         ))}
       </ul>
@@ -378,7 +385,7 @@ function NextPlayer({ s, available, unsold, pending, run }: {
 }
 
 // Each team's buys, and the unsold players. Any result can be edited or sent back to the pool.
-function Squads({ s, pending, run }: { s: AuctionState; pending: boolean; run: Run }) {
+function Squads({ s, pending, run, onOpen }: { s: AuctionState; pending: boolean; run: Run; onOpen: (teamId: string) => void }) {
   const [editing, setEditing] = useState<string | null>(null);
   const unsold = s.players.filter((p) => p.status === "unsold");
   const row = (p: AuctionPlayer) =>
@@ -410,11 +417,13 @@ function Squads({ s, pending, run }: { s: AuctionState; pending: boolean; run: R
           return (
             <li key={t.id} className="overflow-hidden rounded-2xl border border-foreground/10 shadow-sm">
               <div className="flex items-center gap-3 border-b border-foreground/10 bg-foreground/[0.03] p-3">
-                <TeamLogo name={t.name} url={t.logoUrl} size={44} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">{t.name}</p>
-                  <p className="truncate text-xs text-foreground/60">{t.ownerName || "No owner"}</p>
-                </div>
+                <button type="button" onClick={() => onOpen(t.id)} title={`See ${t.name}'s players full screen`} className="group flex min-w-0 flex-1 items-center gap-3 text-left">
+                  <TeamLogo name={t.name} url={t.logoUrl} size={44} />
+                  <span className="block min-w-0 flex-1">
+                    <span className="block truncate font-bold group-hover:text-accent-ink group-hover:underline">{t.name}</span>
+                    <span className="block truncate text-xs text-foreground/60">{t.ownerName || "No owner"}</span>
+                  </span>
+                </button>
                 <div className="text-right">
                   <p className="text-sm font-black tabular-nums">{points(t.purseLeft)}</p>
                   <p className="text-[11px] text-foreground/55">{t.squad}/{s.settings.maxSquad} · spent {points(t.spent)}</p>

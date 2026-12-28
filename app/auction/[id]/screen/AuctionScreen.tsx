@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { AuctionPlayer, AuctionState, AuctionTeam } from "@/lib/auction";
 import { points } from "@/lib/tournament-options";
 import TeamLogo from "../TeamLogo";
+import TeamView from "../TeamView";
 
 const POLL_MS = 1500;
 
@@ -12,6 +13,8 @@ const POLL_MS = 1500;
 export default function AuctionScreen({ initial }: { initial: AuctionState }) {
   const [s, setS] = useState(initial);
   const [offline, setOffline] = useState(false);
+  // Team shown full screen, and who was on the block when it was opened.
+  const [viewing, setViewing] = useState<{ teamId: string; playerId: string | null } | null>(null);
 
   useEffect(() => {
     let stop = false;
@@ -46,9 +49,15 @@ export default function AuctionScreen({ initial }: { initial: AuctionState }) {
   const left = s.players.filter((p) => p.status === "available").length;
   const recent = [...sold].sort((a, b) => (b.soldAt ?? "").localeCompare(a.soldAt ?? "")).slice(0, 5);
 
+  // The room mustn't miss the bidding: the team view gives way when the next player comes up.
+  const viewedTeam = viewing && (s.currentId === null || s.currentId === viewing.playerId) ? viewing.teamId : null;
+  if (viewing && !viewedTeam) setViewing(null); // closed for good, not just while bidding
+
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-neutral-950 text-white">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(212,161,42,0.22),transparent_55%)]" />
+
+      {viewedTeam && <TeamView s={s} teamId={viewedTeam} onClose={() => setViewing(null)} />}
 
       <header className="relative flex items-center justify-between gap-4 border-b border-white/10 px-8 py-4">
         <div className="flex min-w-0 items-center gap-4">
@@ -110,17 +119,23 @@ export default function AuctionScreen({ initial }: { initial: AuctionState }) {
         {s.teams.map((t) => {
           const lead = leader?.id === t.id;
           return (
-            <div key={t.id} className={`flex items-center gap-3 rounded-xl px-3 py-2 transition ${lead ? "bg-gold text-neutral-950 shadow-lg shadow-gold/30" : "bg-white/5"}`}>
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setViewing({ teamId: t.id, playerId: s.currentId })}
+              title={`See ${t.name}'s players`}
+              className={`flex items-center gap-3 rounded-xl px-3 py-2 text-left transition ${lead ? "bg-gold text-neutral-950 shadow-lg shadow-gold/30" : "bg-white/5 hover:bg-white/10"}`}
+            >
               <TeamLogo name={t.name} url={t.logoUrl} size={40} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold">{t.name}</p>
-                <p className="text-sm font-black tabular-nums">{points(t.purseLeft)}</p>
-                <div className={`mt-1 h-1 overflow-hidden rounded-full ${lead ? "bg-black/20" : "bg-white/10"}`}>
-                  <div className={`h-full ${lead ? "bg-neutral-950" : "bg-gold"}`} style={{ width: `${Math.max(0, (t.purseLeft / s.settings.purse) * 100)}%` }} />
-                </div>
-                <p className="mt-0.5 text-[11px] opacity-70">{t.squad}/{s.settings.maxSquad} players</p>
-              </div>
-            </div>
+              <span className="block min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold">{t.name}</span>
+                <span className="block text-sm font-black tabular-nums">{points(t.purseLeft)}</span>
+                <span className={`mt-1 block h-1 overflow-hidden rounded-full ${lead ? "bg-black/20" : "bg-white/10"}`}>
+                  <span className={`block h-full ${lead ? "bg-neutral-950" : "bg-gold"}`} style={{ width: `${Math.max(0, (t.purseLeft / s.settings.purse) * 100)}%` }} />
+                </span>
+                <span className="mt-0.5 block text-[11px] opacity-70">{t.squad}/{s.settings.maxSquad} players</span>
+              </span>
+            </button>
           );
         })}
       </footer>
