@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "db:setup": "node --env-file=.env.local scripts/db-setup.mjs",
-    "staff": "node --env-file=.env.local scripts/staff.mjs"
+    "staff": "node --env-file=.env.local scripts/staff.mjs",
+    "demo:auction": "node --env-file=.env.local scripts/demo-auction.mjs"
   },
   "dependencies": {
     "html-to-image": "1.11.13",
