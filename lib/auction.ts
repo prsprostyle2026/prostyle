@@ -90,6 +90,7 @@ export type AuctionState = {
   breakText: string;
   sponsorUrl: string | null;
   publicLive: boolean;
+  playerList: boolean; // the public list of players is on
   ownerBids: boolean;
   now: number; // server time this was read (ms), to tell newer from older and to run the clock
   timerFrom: number | null; // when the bid clock last restarted (ms), null when stopped
@@ -113,7 +114,7 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
     await db.query<{
       name: string; kind: string; purse: number; base: number; inc: number; min: number; max: number;
       player: string | null; last: string | null; updated: string | null; now: number; timer: number; timerFrom: number | null;
-      steps: BidStep[]; roleMin: Record<string, number>; screen: Screen; breakText: string; sponsor: string | null; live: boolean; ownerBids: boolean;
+      steps: BidStep[]; roleMin: Record<string, number>; screen: Screen; breakText: string; sponsor: string | null; live: boolean; playerList: boolean; ownerBids: boolean;
     }>(
       `SELECT name, kind, auction_purse AS purse, auction_base_price AS base, auction_increment AS inc,
               auction_min_squad AS min, auction_max_squad AS max, auction_player_id AS player,
@@ -121,7 +122,7 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
               (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS now, auction_timer AS timer,
               (extract(epoch FROM auction_timer_from) * 1000)::float8 AS "timerFrom",
               auction_steps AS steps, auction_role_min AS "roleMin", auction_screen AS screen, auction_break_text AS "breakText",
-              auction_sponsor_id AS sponsor, auction_public AS live, auction_owner_bids AS "ownerBids"
+              auction_sponsor_id AS sponsor, auction_public AS live, auction_player_list AS "playerList", auction_owner_bids AS "ownerBids"
        FROM tournaments WHERE id = $1`,
       [tournamentId],
     )
@@ -199,6 +200,7 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
     breakText: t.breakText,
     sponsorUrl: uploadUrl(t.sponsor),
     publicLive: t.live,
+    playerList: t.playerList,
     ownerBids: t.ownerBids,
     now: t.now,
     timerFrom: t.timerFrom,
@@ -228,6 +230,12 @@ export async function getPublicAuction(tournamentId: string): Promise<AuctionSta
   return s && s.publicLive && s.kind === "open" ? { ...publicState(s), now: s.now + (Date.now() - at) } : null;
 }
 
+// The public list of players, or null unless the organiser has switched it on.
+export async function getPublicPlayers(tournamentId: string): Promise<AuctionState | null> {
+  const s = await getAuctionState(tournamentId);
+  return s && s.playerList && s.kind === "open" ? publicState(s) : null;
+}
+
 // Whose private bidding link this is, or null when the link isn't genuine.
 export async function teamForBidKey(key: string): Promise<{ teamId: string; tournamentId: string; name: string; open: boolean } | null> {
   if (!/^[A-Za-z0-9_-]{22}$/.test(key)) return null;
@@ -249,7 +257,7 @@ export async function getBidPaths(tournamentId: string): Promise<Record<string, 
 export async function isSharedAuctionPhoto(fileId: string): Promise<boolean> {
   const { rows } = await query(
     `SELECT 1 FROM tournament_registrations r JOIN tournaments t ON t.id = r.tournament_id
-     WHERE r.photo_id = $1 AND r.team_id IS NULL AND t.kind = 'open' AND (t.auction_public OR t.auction_owner_bids)
+     WHERE r.photo_id = $1 AND r.team_id IS NULL AND t.kind = 'open' AND (t.auction_public OR t.auction_owner_bids OR t.auction_player_list)
        AND (r.status = 'confirmed' OR r.auction_status = 'sold' OR r.id = t.auction_player_id) LIMIT 1`,
     [fileId],
   );

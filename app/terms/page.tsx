@@ -103,7 +103,7 @@ export default function TermsPage() {
           </li>
           <li>We may reject a registration that is incomplete, incorrect or doesn&apos;t meet the tournament&apos;s rules.</li>
           <li>
-            Player names and photos may be shown at the tournament, on the auction screen and on a live auction page the organiser may share, as explained in our{" "}
+            Player names and photos may be shown at the tournament, on the auction screen and on a player list or live auction page the organiser may share, as explained in our{" "}
             <Link href="/privacy" className={link}>
               privacy policy
             </Link>

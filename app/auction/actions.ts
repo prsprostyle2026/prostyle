@@ -474,19 +474,26 @@ export async function saveSponsor(tournamentId: string, _prev: AuctionFormState,
   return r ? { error: r.error } : { saved: true };
 }
 
-// Switch the public live page, or bidding from owners' phones, on or off.
-export async function setSharing(tournamentId: string, what: "public" | "owners", on: boolean): Promise<AuctionResult> {
+// What can be shared outside the staff app, and the column that switches each on or off.
+const SHARED = {
+  players: { column: "auction_player_list", label: "public player list" },
+  public: { column: "auction_public", label: "public live page" },
+  owners: { column: "auction_owner_bids", label: "bidding from owners' phones" },
+} as const;
+
+// Switch one of them on or off.
+export async function setSharing(tournamentId: string, what: keyof typeof SHARED, on: boolean): Promise<AuctionResult> {
+  const share = Object.hasOwn(SHARED, what) ? SHARED[what] : null;
+  if (!share) return { error: "Choose what to share." };
   return inAuction(tournamentId, async (db, s, actor) => {
-    if (what === "public") {
-      await db.query("UPDATE tournaments SET auction_public = $2 WHERE id = $1", [tournamentId, on === true]);
-    } else {
-      await db.query("UPDATE tournaments SET auction_owner_bids = $2 WHERE id = $1", [tournamentId, on === true]);
+    await db.query(`UPDATE tournaments SET ${share.column} = $2 WHERE id = $1`, [tournamentId, on === true]);
+    if (what === "owners" && on) {
       // Teams added before this feature have no key yet.
-      if (on) for (const t of s.teams) await db.query("UPDATE auction_teams SET bid_key = $2 WHERE id = $1 AND bid_key IS NULL", [t.id, newBidKey()]);
+      for (const t of s.teams) await db.query("UPDATE auction_teams SET bid_key = $2 WHERE id = $1 AND bid_key IS NULL", [t.id, newBidKey()]);
     }
     await writeAudit(db, {
       customerId: null, entity: "tournament", entityId: tournamentId, action: "updated",
-      summary: `Auction (${s.tournamentName}): ${what === "public" ? "public live page" : "bidding from owners' phones"} switched ${on ? "on" : "off"}`, actor,
+      summary: `Auction (${s.tournamentName}): ${share.label} switched ${on ? "on" : "off"}`, actor,
     });
   });
 }

@@ -4,7 +4,7 @@ The Prostyle website and staff app.
 
 - **Public site:** home page, products, design catalogue, size guide, cricket tournaments (with online registration), about, privacy policy and the wholesale enquiry form.
 - **Staff app** (sign-in required): bills and invoices, customers, payments, enquiries, reports, tournaments and the player auction.
-- **Auction links** (no sign-in, off until switched on in the auction page): `/live/<id>` for anyone to follow the auction, and `/bid/<key>` for each team owner to bid from their phone.
+- **Auction links** (no sign-in, off until switched on in the auction page): `/players/<id>` for owners to study the players beforehand, `/live/<id>` for anyone to follow the auction, and `/bid/<key>` for each team owner to bid from their phone.
 
 Built with Next.js and PostgreSQL.
 

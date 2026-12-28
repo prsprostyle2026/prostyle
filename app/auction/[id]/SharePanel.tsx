@@ -9,8 +9,8 @@ import { renewBidLink, saveSponsor, setSharing } from "../actions";
 
 const plain = "rounded-lg border border-foreground/15 px-3 py-1.5 text-xs font-semibold hover:bg-foreground/5 disabled:opacity-50";
 
-// Links for people outside the staff app: the public live page, and each owner's private bidding page.
-// Both are off until switched on here. Also the sponsor's logo.
+// Links for people outside the staff app: the list of players, the public live page, and each owner's private bidding page.
+// All are off until switched on here. Also the sponsor's logo.
 export default function SharePanel({ s, bidPaths, siteUrl }: { s: AuctionState; bidPaths: Record<string, string>; siteUrl: string }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState("");
@@ -18,7 +18,7 @@ export default function SharePanel({ s, bidPaths, siteUrl }: { s: AuctionState; 
     async (prev: Awaited<ReturnType<typeof saveSponsor>>, fd: FormData) => saveSponsor(s.tournamentId, prev, await shrinkFormImages(fd, ["sponsor"], 1000)),
     undefined,
   );
-  const toggle = (what: "public" | "owners", on: boolean) => start(async () => setMsg((await setSharing(s.tournamentId, what, on))?.error ?? ""));
+  const toggle = (what: "players" | "public" | "owners", on: boolean) => start(async () => setMsg((await setSharing(s.tournamentId, what, on))?.error ?? ""));
   const link = (path: string) => (publicBase(siteUrl) ?? window.location.origin) + path;
   const copy = async (path: string) => {
     try {
@@ -34,9 +34,23 @@ export default function SharePanel({ s, bidPaths, siteUrl }: { s: AuctionState; 
     openWhatsApp(phone, `${text}\n${base}${path}`);
   };
   const live = `/live/${s.tournamentId}`;
+  const list = `/players/${s.tournamentId}`;
 
   return (
     <div className="space-y-6">
+      <section aria-label="Player list" className="space-y-2">
+        <Toggle on={s.playerList} disabled={pending} onChange={(on) => toggle("players", on)} label="Player list for owners, before the auction">
+          Anyone with the link can see the confirmed players without signing in: photo, name, city, playing details, category and base price. Never phone numbers, dates of birth or documents.
+        </Toggle>
+        {s.playerList && (
+          <div className="flex flex-wrap gap-2 pl-7">
+            <button type="button" onClick={() => copy(list)} className={plain}>Copy link</button>
+            <button type="button" onClick={() => whatsapp("", `Players in the ${s.tournamentName} auction. Have a look before you come:`, list)} className={plain}>Share on WhatsApp</button>
+            <a href={list} target="_blank" rel="noopener" className={plain}>Open ↗</a>
+          </div>
+        )}
+      </section>
+
       <section aria-label="Public live page" className="space-y-2">
         <Toggle on={s.publicLive} disabled={pending} onChange={(on) => toggle("public", on)} label="Public live page">
           Anyone with the link can follow the auction on their phone, without signing in. It shows players&apos; names, photos, city and playing details, but never phone numbers or documents.

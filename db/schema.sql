@@ -481,3 +481,6 @@ ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS auction_base_price
 -- Set when a player went straight into a team without bidding.
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS auction_retained_as text CHECK (auction_retained_as IN ('captain', 'icon', 'owner', 'retained'));
 CREATE INDEX IF NOT EXISTS tournament_registrations_photo_idx ON tournament_registrations (photo_id);
+
+-- Public list of the confirmed players (/players/<id>), for owners to study before the auction. Off until switched on.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_player_list boolean NOT NULL DEFAULT false;
