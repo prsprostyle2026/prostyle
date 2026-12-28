@@ -2,13 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { isBillingType } from "@/app/bill/docTypes";
 import { requireUser } from "@/lib/auth";
+import { billLinkPath } from "@/lib/bill-link";
 import { getCustomerAudit, getCustomerBills, getCustomerPayments, getCustomerSummary } from "@/lib/customer-data";
 import { balanceLabel, rupees } from "@/lib/format";
+import { SITE_URL } from "@/lib/site";
 import StaffBar from "../../components/StaffBar";
 import StatTiles from "../../components/StatTiles";
 import BillItems, { CancelledBadge, DocTypeBadge } from "../../bills/BillItems";
 import OpeningBalanceForm from "./OpeningBalanceForm";
+import ReminderButton from "./ReminderButton";
 
 export const metadata: Metadata = {
   title: "Customer — Prostyle Sports Wear",
@@ -33,6 +37,8 @@ async function CustomerContent({ params }: { params: PageProps<"/customers/[id]"
     getCustomerPayments(id),
     getCustomerAudit(id),
   ]);
+
+  const latestBill = bills.find((b) => isBillingType(b.docType) && !b.voided); // newest first
 
   const tiles = [
     { label: "Pending balance", value: balanceLabel(customer.pending), strong: customer.pending > 0 },
@@ -83,6 +89,15 @@ async function CustomerContent({ params }: { params: PageProps<"/customers/[id]"
             >
               + Record payment
             </Link>
+            {customer.pending > 0 && (
+              <ReminderButton
+                name={customer.name}
+                phone={customer.phone}
+                pending={customer.pending}
+                latestBill={latestBill ? { label: latestBill.number, linkPath: billLinkPath(latestBill.id) } : null}
+                siteUrl={SITE_URL}
+              />
+            )}
           </div>
         </div>
 

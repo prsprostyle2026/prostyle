@@ -1,14 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { isValidPhone, phoneKey } from "@/app/bill/phone";
+import { isValidPhone } from "@/app/bill/phone";
 import { displayDate } from "@/app/bill/BillSheet";
 import { isBillingType } from "@/app/bill/docTypes";
+import { openWhatsApp, publicBase } from "@/app/components/whatsapp";
 import type { DocRecord } from "@/lib/documents";
 import { rupees } from "@/lib/format";
-
-// Addresses only this computer or network can open: a link to them is no use to a customer.
-const LOCAL_RE = /^https?:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[)/;
 
 function message(doc: DocRecord, pending: number, link: string) {
   const lines = [
@@ -35,21 +33,17 @@ export default function SendToCustomer({ doc, pending, linkPath, siteUrl }: { do
   const [msg, setMsg] = useState("");
   const hasPhone = isValidPhone(doc.customer.phone);
 
-  // The live site's address, or null when it isn't known.
   function link() {
-    const base = [siteUrl, window.location.origin].find((u) => !LOCAL_RE.test(u));
+    const base = publicBase(siteUrl);
     if (base) return base + linkPath;
     setMsg("Customers can't open links to this computer. Use the live website, or set SITE_URL to its address.");
     return null;
   }
 
-  function openWhatsApp() {
+  function send() {
     setMsg("");
     const url = link();
-    if (!url) return;
-    // Without a number, WhatsApp asks which contact to send it to.
-    const to = hasPhone ? `91${phoneKey(doc.customer.phone)}` : "";
-    window.open(`https://wa.me/${to}?text=${encodeURIComponent(message(doc, pending, url))}`, "_blank", "noopener");
+    if (url) openWhatsApp(doc.customer.phone, message(doc, pending, url));
   }
 
   async function copy() {
@@ -68,7 +62,7 @@ export default function SendToCustomer({ doc, pending, linkPath, siteUrl }: { do
     <div className="space-y-2">
       <button
         type="button"
-        onClick={openWhatsApp}
+        onClick={send}
         className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#128C4B] py-3 text-sm font-bold uppercase tracking-wider text-white hover:bg-[#0f7a41]"
       >
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
