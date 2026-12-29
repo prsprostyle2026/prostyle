@@ -88,7 +88,7 @@ export default function Header() {
             <a
               href={telHref(PHONE)}
               aria-label={`Call +91 ${displayPhone(PHONE)}`}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-md text-neutral-900 hover:bg-neutral-100 sm:hidden"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md text-neutral-900 hover:bg-neutral-100 max-[359px]:hidden sm:hidden"
             >
               <PhoneIcon className="h-5 w-5" />
             </a>

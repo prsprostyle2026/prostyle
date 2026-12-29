@@ -105,3 +105,62 @@ body {
     opacity: 0.6;
   }
 }
+
+/* Home page: the slanted photos slide into place. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-panel {
+    animation: hero-panel 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+@keyframes hero-panel {
+  from {
+    translate: 0 2rem;
+    opacity: 0;
+  }
+}
+
+/* Home page: movement tied to scrolling. Browsers without it, and people who ask for less motion, get a still page. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: cover 0 cover 14rem;
+    }
+    .hero-zoom {
+      animation: hero-zoom linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 40rem;
+    }
+    .slide-row {
+      width: max-content;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+      animation: slide-row linear both;
+      animation-timeline: view();
+      animation-range: cover 10% cover 90%;
+    }
+    .slide-back {
+      animation-direction: reverse;
+    }
+  }
+}
+@keyframes reveal {
+  from {
+    translate: 0 3rem;
+    opacity: 0;
+  }
+}
+@keyframes hero-zoom {
+  to {
+    scale: 1.15;
+  }
+}
+@keyframes slide-row {
+  from {
+    translate: 0;
+  }
+  to {
+    translate: calc(100vw - 100% - 2rem);
+  }
+}
