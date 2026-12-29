@@ -6,6 +6,7 @@ export type BidStep = { from: number; step: number }; // from this price on, bid
 export const MAX_STEPS = 4;
 export const MAX_CATEGORIES = 12;
 export const BREAK_TEXT_MAX = 120;
+export const RESET_WORD = "RESET"; // typed to clear the results and start over
 
 // Players put straight into a team without bidding.
 export const RETAINED_AS = ["captain", "icon", "owner", "retained"] as const;
@@ -30,7 +31,18 @@ export function stepAt(s: Pick<AuctionSettings, "increment" | "steps">, price: n
 export function cantBid(s: AuctionState, t: AuctionTeam, amount: number) {
   if (s.bid?.teamId === t.id) return "Highest bidder";
   if (t.full) return "Squad full";
+  const limit = categoryLimit(s, t.id, s.currentId);
+  if (limit) return limit;
   return t.maxBid < amount ? `Max ${points(t.maxBid)}` : "";
+}
+
+// "Max 2 from A" when the team already has all it's allowed from the player's category, or "".
+export function categoryLimit(s: AuctionState, teamId: string, playerId: string | null) {
+  const player = s.players.find((p) => p.id === playerId);
+  const c = player && s.categories.find((x) => x.id === player.categoryId);
+  if (!c?.maxPerTeam) return "";
+  const have = s.players.filter((p) => p.status === "sold" && p.teamId === teamId && p.categoryId === c.id && p.id !== playerId).length;
+  return have >= c.maxPerTeam ? `Max ${c.maxPerTeam} from ${c.name}` : "";
 }
 
 export const squadOf = (s: AuctionState, teamId: string): AuctionPlayer[] =>

@@ -6,6 +6,7 @@ import type { AuctionPlayer, AuctionSettings, AuctionTeam } from "@/lib/auction"
 import { AUCTION_LIMITS, IMAGE_TYPES, PLAYER_ROLES, PLAYER_ROLE_PLURALS, points } from "@/lib/tournament-options";
 import { MAX_STEPS, RETAINED_LABELS } from "@/lib/auction-rules";
 import { deleteAuctionTeam, saveAuctionSettings, saveAuctionTeam } from "../actions";
+import { safely } from "./safely";
 import TeamLogo from "./TeamLogo";
 
 const inputCls =
@@ -21,7 +22,10 @@ export default function AuctionSetup({ tournamentId, settings, teams, players, c
   currentId: string | null;
   started: boolean;
 }) {
-  const [state, action, saving] = useActionState(saveAuctionSettings.bind(null, tournamentId), undefined);
+  const [state, action, saving] = useActionState(
+    async (prev: Awaited<ReturnType<typeof saveAuctionSettings>>, fd: FormData): ReturnType<typeof saveAuctionSettings> => safely(() => saveAuctionSettings(tournamentId, prev, fd)),
+    undefined,
+  );
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_1fr]">
       <form key={JSON.stringify(settings)} action={action} className="space-y-3 rounded-xl border border-foreground/10 bg-background p-4">
@@ -44,6 +48,16 @@ export default function AuctionSetup({ tournamentId, settings, teams, players, c
           </Field>
           <Field label="Bid clock in seconds (0 = no clock)" wide>
             <input name="timer" type="number" min={0} max={300} required defaultValue={settings.timer} className={inputCls} />
+          </Field>
+        </div>
+        <div className="space-y-2 rounded-lg bg-foreground/[0.03] p-3">
+          <Check name="reserve" on={settings.reserve} label="Keep points back for the rest of the squad">
+            A team can&apos;t bid so much that it couldn&apos;t buy the rest of its fewest players at the base price.
+          </Check>
+          <Check name="confirm" on={settings.confirm} label="Ask before Sold and Unsold">Turn it off for a faster auction. A sale can still be undone.</Check>
+          <Check name="stopLate" on={settings.stopLate} label="Phones can't bid after the clock reaches 0">You can still tap bids for owners in the room.</Check>
+          <Field label="Base price for unsold players who come back (optional)">
+            <input name="unsoldBase" type="number" min={1} defaultValue={settings.unsoldBase ?? ""} placeholder="Same as before" className={inputCls} />
           </Field>
         </div>
         <details open={settings.steps.length > 0}>
@@ -71,8 +85,7 @@ export default function AuctionSetup({ tournamentId, settings, teams, players, c
           </div>
         </details>
         <p className="text-xs leading-relaxed text-foreground/60">
-          A team can never bid so much that it couldn&apos;t buy the rest of its fewest players at the base price, and stops bidding once its squad is
-          full.{started && " The auction has started: changes apply from the next bid."}
+          A team stops bidding once its squad is full.{started && " The auction has started: changes apply from the next bid."}
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={saving} className={btnCls}>{saving ? "Saving…" : "Save rules"}</button>
@@ -86,14 +99,14 @@ export default function AuctionSetup({ tournamentId, settings, teams, players, c
         {teams.length > 0 && (
           <ul className="grid gap-3 sm:grid-cols-2">
             {teams.map((t) => (
-              <TeamRow key={`${t.id}|${t.name}|${t.ownerName}|${t.ownerPhone}|${t.logoUrl}`} tournamentId={tournamentId} team={t} players={players} currentId={currentId} />
+              <TeamRow key={`${t.id}|${t.name}|${t.ownerName}|${t.ownerPhone}|${t.logoUrl}|${t.ownPurse}`} tournamentId={tournamentId} purse={settings.purse} team={t} players={players} currentId={currentId} />
             ))}
           </ul>
         )}
         {teams.length < AUCTION_LIMITS.maxTeams && (
           <div className="rounded-xl border border-dashed border-foreground/20 p-4">
             <p className="mb-3 text-sm font-semibold">Add a team</p>
-            <TeamForm tournamentId={tournamentId} players={players} currentId={currentId} />
+            <TeamForm tournamentId={tournamentId} purse={settings.purse} players={players} currentId={currentId} />
           </div>
         )}
       </div>
@@ -101,16 +114,16 @@ export default function AuctionSetup({ tournamentId, settings, teams, players, c
   );
 }
 
-type Pool = { players: AuctionPlayer[]; currentId: string | null };
+type Pool = { players: AuctionPlayer[]; currentId: string | null; purse: number };
 
-function TeamRow({ tournamentId, team, players, currentId }: { tournamentId: string; team: AuctionTeam } & Pool) {
+function TeamRow({ tournamentId, team, players, currentId, purse }: { tournamentId: string; team: AuctionTeam } & Pool) {
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   if (editing) {
     return (
       <li className="rounded-xl border border-accent/50 bg-background p-4 sm:col-span-2">
-        <TeamForm tournamentId={tournamentId} team={team} players={players} currentId={currentId} onDone={() => setEditing(false)} />
+        <TeamForm tournamentId={tournamentId} purse={purse} team={team} players={players} currentId={currentId} onDone={() => setEditing(false)} />
       </li>
     );
   }
@@ -124,7 +137,7 @@ function TeamRow({ tournamentId, team, players, currentId }: { tournamentId: str
           {[team.ownerName, team.ownerPhone].filter(Boolean).join(" · ") || "No owner details"}
         </p>
         <p className="text-xs text-foreground/60">
-          {team.squad} players · {points(team.purseLeft)} left
+          {team.squad} players · {points(team.purseLeft)} left{team.ownPurse !== null && ` of its own ${points(team.ownPurse)}`}
         </p>
         {kept.map((p) => (
           <p key={p.id} className="truncate text-xs">
@@ -142,7 +155,7 @@ function TeamRow({ tournamentId, team, players, currentId }: { tournamentId: str
           disabled={pending}
           onClick={() => {
             if (!confirm(`Remove ${team.name} from the auction?`)) return;
-            start(async () => setError((await deleteAuctionTeam(tournamentId, team.id))?.error ?? ""));
+            start(async () => setError((await safely(() => deleteAuctionTeam(tournamentId, team.id)))?.error ?? ""));
           }}
           className="rounded-md px-2.5 py-1 font-semibold text-danger hover:bg-danger/10 disabled:opacity-60"
         >
@@ -153,13 +166,13 @@ function TeamRow({ tournamentId, team, players, currentId }: { tournamentId: str
   );
 }
 
-function TeamForm({ tournamentId, team, players, currentId, onDone }: { tournamentId: string; team?: AuctionTeam; onDone?: () => void } & Pool) {
+function TeamForm({ tournamentId, team, players, currentId, purse, onDone }: { tournamentId: string; team?: AuctionTeam; onDone?: () => void } & Pool) {
   const [formKey, setFormKey] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
   const [name, setName] = useState(team?.name ?? "");
-  const [state, action, saving] = useActionState(async (prev: Awaited<ReturnType<typeof saveAuctionTeam>>, fd: FormData) => {
-    const r = await saveAuctionTeam(tournamentId, team?.id ?? null, prev, await shrinkFormImages(fd, ["logo"], 600));
-    if (r?.saved) {
+  const [state, action, saving] = useActionState(async (prev: Awaited<ReturnType<typeof saveAuctionTeam>>, fd: FormData): ReturnType<typeof saveAuctionTeam> => {
+    const r = await safely(async () => saveAuctionTeam(tournamentId, team?.id ?? null, prev, await shrinkFormImages(fd, ["logo"], 600)), 60);
+    if (r && "saved" in r && r.saved) {
       onDone?.();
       setFormKey((k) => k + 1);
       setPreview(null);
@@ -201,7 +214,7 @@ function TeamForm({ tournamentId, team, players, currentId, onDone }: { tourname
             }}
           />
         </label>
-        <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-3">
+        <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
           <Field label="Team name">
             <input
               name="name"
@@ -219,6 +232,9 @@ function TeamForm({ tournamentId, team, players, currentId, onDone }: { tourname
           </Field>
           <Field label="Owner mobile">
             <input name="ownerPhone" type="tel" inputMode="tel" maxLength={20} defaultValue={team?.ownerPhone} placeholder="10-digit mobile" className={inputCls} />
+          </Field>
+          <Field label="Own purse (optional)">
+            <input name="purse" type="number" min={1} defaultValue={team?.ownPurse ?? ""} placeholder={`Same as the rest: ${purse}`} className={inputCls} />
           </Field>
         </div>
       </div>
@@ -258,6 +274,18 @@ function TeamForm({ tournamentId, team, players, currentId, onDone }: { tourname
       </div>
       {state?.error && <p role="alert" className="text-sm font-medium text-danger">{state.error}</p>}
     </form>
+  );
+}
+
+function Check({ name, on, label, children }: { name: string; on: boolean; label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2">
+      <input name={name} type="checkbox" defaultChecked={on} className="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
+      <span>
+        <span className="block text-xs font-bold">{label}</span>
+        <span className="block text-[11px] text-foreground/60">{children}</span>
+      </span>
+    </label>
   );
 }
 

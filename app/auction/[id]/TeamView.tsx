@@ -70,7 +70,7 @@ export default function TeamView({ s, teamId, onClose }: { s: AuctionState; team
         </header>
 
         <dl className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Figure label="Purse left" value={points(t.purseLeft)} note={`of ${points(s.settings.purse)}`} strong />
+          <Figure label="Purse left" value={points(t.purseLeft)} note={`of ${points(t.purse)}`} strong />
           <Figure label="Spent" value={points(t.spent)} />
           <Figure label="Players" value={`${t.squad} / ${s.settings.maxSquad}`} note={needs ? `needs ${needs} more` : undefined} />
           <Figure label="Highest bid possible" value={t.full ? "Squad full" : points(t.maxBid)} />

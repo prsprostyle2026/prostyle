@@ -3,8 +3,8 @@
 import { refresh } from "next/cache";
 import { isValidPhone, phoneKey } from "@/app/bill/phone";
 import { randomBytes } from "node:crypto";
-import { auctionUser, getAuctionState, teamForBidKey, type AuctionState, type AuctionTeam } from "@/lib/auction";
-import { BREAK_TEXT_MAX, MAX_CATEGORIES, MAX_STEPS, RETAINED_AS, RETAINED_LABELS, SCREENS, type BidStep, type RetainedAs, type Screen } from "@/lib/auction-rules";
+import { auctionUser, getAuctionState, maxBidFor, teamForBidKey, type AuctionState, type AuctionTeam } from "@/lib/auction";
+import { BREAK_TEXT_MAX, RESET_WORD, categoryLimit, MAX_CATEGORIES, MAX_STEPS, RETAINED_AS, RETAINED_LABELS, SCREENS, type BidStep, type RetainedAs, type Screen } from "@/lib/auction-rules";
 import { writeAudit } from "@/lib/audit";
 import { withTransaction, type PoolClient } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
@@ -68,6 +68,9 @@ export async function saveAuctionSettings(tournamentId: string, _prev: AuctionFo
   if (!inRange(min, 0, max)) return { error: "The fewest players per team can't be more than the most." };
   const timer = int(fd.get("timer"));
   if (!inRange(timer, 0, 300)) return { error: "The bid clock must be 0 to 300 seconds. 0 means no clock." };
+  const unsoldBase = String(fd.get("unsoldBase") ?? "").trim() ? int(fd.get("unsoldBase")) : null;
+  if (unsoldBase !== null && !inRange(unsoldBase, 1, purse)) return { error: "The base price for returning unsold players must be 1 point or more, or blank." };
+  const [reserve, stopLate, ask] = ["reserve", "stopLate", "confirm"].map((k) => fd.get(k) === "on");
   const steps: BidStep[] = [];
   for (let i = 0; i < MAX_STEPS; i++) {
     const [f, st] = [String(fd.get(`from${i}`) ?? "").trim(), String(fd.get(`step${i}`) ?? "").trim()];
@@ -85,16 +88,17 @@ export async function saveAuctionSettings(tournamentId: string, _prev: AuctionFo
     if (n) roleMin[role] = n;
   }
   if (Object.values(roleMin).reduce((a, b) => a + b, 0) > max) return { error: `The fewest of each player type add up to more than ${max} players.` };
-  if (min * base > purse) return { error: `A purse of ${points(purse)} can't buy ${min} players at the base price of ${points(base)}.` };
+  if (reserve && min * base > purse) return { error: `A purse of ${points(purse)} can't buy ${min} players at the base price of ${points(base)}.` };
 
   const r = await inAuction(tournamentId, async (db, s) => {
-    const over = s.teams.find((t) => t.spent > purse || t.squad > max);
+    const over = s.teams.find((t) => t.spent > (t.ownPurse ?? purse) || t.squad > max);
     if (over) return `${over.name} has already bought ${over.squad} players for ${points(over.spent)}. Keep the purse and squad size above that.`;
     await db.query(
       `UPDATE tournaments SET auction_purse = $2, auction_base_price = $3, auction_increment = $4, auction_min_squad = $5, auction_max_squad = $6,
-              auction_timer = $7, auction_steps = $8, auction_role_min = $9
+              auction_timer = $7, auction_steps = $8, auction_role_min = $9,
+              auction_unsold_base = $10, auction_reserve = $11, auction_stop_late = $12, auction_confirm = $13
        WHERE id = $1`,
-      [tournamentId, purse, base, inc, min, max, timer, JSON.stringify(steps), JSON.stringify(roleMin)],
+      [tournamentId, purse, base, inc, min, max, timer, JSON.stringify(steps), JSON.stringify(roleMin), unsoldBase, reserve, stopLate, ask],
     );
   });
   return r ? { error: r.error } : { saved: true };
@@ -108,6 +112,8 @@ export async function saveAuctionTeam(tournamentId: string, teamId: string | nul
   if (name.length < 2) return { error: "Enter the team name." };
   if (ownerPhone && !isValidPhone(ownerPhone)) return { error: "Enter a valid 10-digit mobile number, or leave it blank." };
   if (teamId !== null && !isUuid(teamId)) return { error: "This team no longer exists." };
+  const ownPurse = String(fd.get("purse") ?? "").trim() ? int(fd.get("purse")) : null;
+  if (ownPurse !== null && !(ownPurse >= 1 && ownPurse <= AUCTION_LIMITS.maxPoints)) return { error: "Enter this team's purse in points, or leave it blank." };
   const logo = await readUpload(fd.get("logo"), "Team logo", IMAGE_TYPES);
   if (logo.kind === "error") return { error: logo.error };
   const removeLogo = fd.get("removeLogo") === "on";
@@ -121,12 +127,15 @@ export async function saveAuctionTeam(tournamentId: string, teamId: string | nul
     if (clash) return `There's already a team called ${clash.name}.`;
     // Check the players before saving anything, so a mistake doesn't leave a half-made team.
     if (chosen.length === 2 && chosen[0].playerId === chosen[1].playerId) return "Choose different players as captain and icon player.";
-    const totals = { name, spent: 0, squad: 0, ...s.teams.find((t) => t.id === teamId) };
+    const totals = { id: "new", spent: 0, squad: 0, ...s.teams.find((t) => t.id === teamId), name, purse: ownPurse ?? s.settings.purse };
+    if (totals.spent > totals.purse) return `${name} has already spent ${points(totals.spent)}. Its purse can't be less than that.`;
     for (const c of chosen) {
       const no = cantRetain(s, totals, c.playerId, c.as, c.price);
       if (no) return no;
       totals.spent += c.price;
       totals.squad += 1;
+      // Counted as theirs from here on, so the second player is checked against the category limit too.
+      Object.assign(s.players.find((p) => p.id === c.playerId)!, { status: "sold", teamId: totals.id });
     }
     let savedId = teamId;
     const logoId = logo.kind === "file" ? await saveUpload(db, "team_logo", logo) : null;
@@ -136,13 +145,13 @@ export async function saveAuctionTeam(tournamentId: string, teamId: string | nul
       if (!old.rows[0]) return "This team no longer exists.";
       const oldLogo = old.rows[0].logo_id;
       const newLogo = logoId ?? (removeLogo ? null : oldLogo);
-      await db.query("UPDATE auction_teams SET name = $2, owner_name = $3, owner_phone = $4, logo_id = $5 WHERE id = $1", [teamId, name, ownerName, phone, newLogo]);
+      await db.query("UPDATE auction_teams SET name = $2, owner_name = $3, owner_phone = $4, logo_id = $5, purse = $6 WHERE id = $1", [teamId, name, ownerName, phone, newLogo, ownPurse]);
       if (oldLogo && oldLogo !== newLogo) await db.query("DELETE FROM uploads WHERE id = $1", [oldLogo]);
     } else {
       if (s.teams.length >= AUCTION_LIMITS.maxTeams) return `An auction can have at most ${AUCTION_LIMITS.maxTeams} teams.`;
       const added = await db.query<{ id: string }>(
-        "INSERT INTO auction_teams (tournament_id, name, owner_name, owner_phone, logo_id, bid_key) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-        [tournamentId, name, ownerName, phone, logoId, newBidKey()],
+        "INSERT INTO auction_teams (tournament_id, name, owner_name, owner_phone, logo_id, bid_key, purse) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+        [tournamentId, name, ownerName, phone, logoId, newBidKey(), ownPurse],
       );
       savedId = added.rows[0].id;
     }
@@ -166,12 +175,13 @@ export async function deleteAuctionTeam(tournamentId: string, teamId: string): P
 
 // Put a player on the block: a chosen one, or a random player not yet auctioned.
 // `pool` "unsold" picks randomly from the players nobody bought, for a second round. `only` limits the
-// random pick to one player type or category.
+// pick to one player type or category. `order` "next" takes the lowest registration number instead of a random one.
 export async function putOnBlock(
   tournamentId: string,
   playerId: string | null,
   pool: "available" | "unsold" = "available",
   only: { role?: string; categoryId?: string } = {},
+  order: "random" | "next" = "random",
 ): Promise<AuctionResult> {
   return inAuction(tournamentId, async (db, s) => {
     if (s.teams.length < 2) return "Add at least two teams before starting.";
@@ -188,7 +198,7 @@ export async function putOnBlock(
       const left = s.players.filter((p) => p.status === pool && (!only.role || p.role === only.role) && (!only.categoryId || p.categoryId === only.categoryId));
       if (!left.length && (only.role || only.categoryId)) return "No players of this type are left.";
       if (!left.length) return pool === "unsold" ? "There are no unsold players." : "Every player has been auctioned.";
-      player = left[Math.floor(Math.random() * left.length)];
+      player = left[order === "next" ? 0 : Math.floor(Math.random() * left.length)];
     }
     await db.query("DELETE FROM auction_bids WHERE registration_id = $1", [player.id]);
     await db.query("UPDATE tournaments SET auction_player_id = $2, auction_screen = 'live' WHERE id = $1", [tournamentId, player.id]);
@@ -216,6 +226,8 @@ export async function ownerBid(key: string, playerId: string, amount: number): P
     // Read again now the auction is locked, in case the organiser has just replaced the link.
     const now = await db.query("SELECT 1 FROM auction_teams WHERE id = $1 AND bid_key = $2", [team.teamId, key]);
     if (!now.rows[0]) return "This link no longer works. Ask the organiser for a new one.";
+    // Half a second is allowed for the bid to travel.
+    if (s.settings.stopLate && s.settings.timer > 0 && s.timerFrom !== null && s.now - s.timerFrom > s.settings.timer * 1000 + 500) return "Time's up for this bid.";
     return bidFor(db, s, actor, playerId, team.teamId, amount);
   });
 }
@@ -227,9 +239,11 @@ async function bidFor(db: PoolClient, s: AuctionState, actor: string, playerId: 
   if (!team) return "This team no longer exists.";
   if (s.bid?.teamId === teamId) return `${team.name} already has the highest bid.`;
   if (team.full) return `${team.name} already has ${s.settings.maxSquad} players, the most allowed.`;
+  const limit = categoryLimit(s, teamId, playerId);
+  if (limit) return `${team.name} can't bid: ${limit.toLowerCase()} per team.`;
   if (!Number.isInteger(bid) || bid < s.nextBid) return `The next bid must be at least ${points(s.nextBid)}.`;
   if (bid > team.maxBid) {
-    return `${team.name} can bid at most ${points(team.maxBid)}: it has ${points(team.purseLeft)} left and must keep the base price for the rest of its squad.`;
+    return `${team.name} can bid at most ${points(team.maxBid)}: it has ${points(team.purseLeft)} left${s.settings.reserve ? " and must keep the base price for the rest of its squad" : ""}.`;
   }
   await db.query("INSERT INTO auction_bids (tournament_id, registration_id, team_id, amount, actor) VALUES ($1, $2, $3, $4, $5)", [
     s.tournamentId, s.currentId, teamId, bid, actor,
@@ -294,11 +308,52 @@ export async function withdrawPlayer(tournamentId: string, playerId: string, see
   });
 }
 
+// The hammer came down too soon: takes the sale back and carries on bidding from the same bids.
+export async function reopenBidding(tournamentId: string, playerId: string): Promise<AuctionResult> {
+  return inAuction(tournamentId, async (db, s, actor) => {
+    if (s.currentId) return "Finish with the player on the block first.";
+    const player = s.players.find((p) => p.id === playerId);
+    if (!player || player.status !== "sold" || player.retainedAs) return "Only a player just sold in the auction can be reopened.";
+    const team = s.teams.find((t) => t.id === player.teamId);
+    await db.query(
+      `UPDATE tournament_registrations SET auction_status = 'available', auction_team_id = NULL, sold_price = NULL, sold_at = NULL WHERE id = $1`,
+      [playerId],
+    );
+    await db.query("UPDATE tournaments SET auction_player_id = $2, auction_screen = 'live', auction_last_result_id = NULL WHERE id = $1", [tournamentId, playerId]);
+    await restartClock(db, tournamentId);
+    await writeAudit(db, {
+      customerId: null, entity: "tournament", entityId: tournamentId, action: "updated",
+      summary: `Auction (${s.tournamentName}): sale of ${player.name} to ${team?.name ?? "a team"} for ${points(player.price ?? 0)} undone, bidding reopened`, actor,
+    });
+  });
+}
+
+// After a practice run: everyone goes back to "not auctioned yet". Teams, rules, categories, captains and
+// other players added without bidding all stay.
+export async function resetAuction(tournamentId: string, typed: string): Promise<AuctionResult> {
+  if (String(typed).trim().toUpperCase() !== RESET_WORD) return { error: `Type ${RESET_WORD} to start over.` };
+  return inAuction(tournamentId, async (db, s, actor) => {
+    const sold = s.players.filter((p) => p.status === "sold" && !p.retainedAs).length;
+    await db.query("DELETE FROM auction_bids WHERE tournament_id = $1", [tournamentId]);
+    await db.query(
+      `UPDATE tournament_registrations SET auction_status = 'available', auction_team_id = NULL, sold_price = NULL, sold_at = NULL
+       WHERE tournament_id = $1 AND auction_retained_as IS NULL AND auction_status <> 'available'`,
+      [tournamentId],
+    );
+    await db.query("UPDATE tournaments SET auction_player_id = NULL, auction_last_result_id = NULL, auction_timer_from = NULL, auction_screen = 'live' WHERE id = $1", [tournamentId]);
+    await writeAudit(db, {
+      customerId: null, entity: "tournament", entityId: tournamentId, action: "updated",
+      summary: `Auction (${s.tournamentName}): started over, ${sold} sales cleared`, actor,
+    });
+  });
+}
+
 // Undo a sale or an unsold call: the player goes back to "not auctioned yet" and the team gets the points back.
 export async function undoResult(tournamentId: string, playerId: string): Promise<AuctionResult> {
   return inAuction(tournamentId, async (db, s, actor) => {
     const player = s.players.find((p) => p.id === playerId);
     if (!player || player.status === "available") return "This player hasn't been auctioned.";
+    if (s.currentId === playerId) return "This player is on the block. Finish the bidding first.";
     const team = s.teams.find((t) => t.id === player.teamId);
     await db.query(
       `UPDATE tournament_registrations SET auction_status = 'available', auction_team_id = NULL, auction_retained_as = NULL, sold_price = NULL, sold_at = NULL WHERE id = $1`,
@@ -315,15 +370,18 @@ export async function undoResult(tournamentId: string, playerId: string): Promis
   });
 }
 
+type Buyer = Pick<AuctionTeam, "id" | "name" | "purse" | "spent" | "squad">;
+
 // Why a team can't take a player at this price, or null when it can. `already` is what it paid for the
 // player if they're in its squad now, so they aren't counted twice.
-function cantBuy(s: AuctionState, team: Pick<AuctionTeam, "name" | "spent" | "squad">, price: number, already: number | null = null): string | null {
+function cantBuy(s: AuctionState, team: Buyer, playerId: string, price: number, already: number | null = null): string | null {
   const spent = team.spent - (already ?? 0);
   const squad = team.squad - (already === null ? 0 : 1);
   if (squad >= s.settings.maxSquad) return `${team.name} already has ${s.settings.maxSquad} players, the most allowed.`;
-  const slotsAfter = Math.max(0, s.settings.minSquad - (squad + 1));
-  const max = s.settings.purse - spent - slotsAfter * s.settings.basePrice;
-  return price > max ? `${team.name} can pay at most ${points(Math.max(0, max))} for this player.` : null;
+  const limit = categoryLimit(s, team.id, playerId);
+  if (limit) return `${team.name} can't take this player: ${limit.toLowerCase()} per team.`;
+  const max = maxBidFor(s.settings, { purse: team.purse, spent, squad });
+  return price > max ? `${team.name} can pay at most ${points(max)} for this player.` : null;
 }
 
 // Correct a result after the hammer: move a sold player to another team, change the price, or
@@ -353,7 +411,7 @@ export async function editResult(
       const price = change.price;
       if (!Number.isInteger(price) || price! < (player.retainedAs ? 0 : 1) || price! > AUCTION_LIMITS.maxPoints) return "Enter the price in points.";
       const same = player.status === "sold" && player.teamId === team.id;
-      const over = cantBuy(s, team, price!, same ? player.price ?? 0 : null);
+      const over = cantBuy(s, team, playerId, price!, same ? player.price ?? 0 : null);
       if (over) return over;
       if (same && price === player.price) return;
       await db.query(
@@ -384,14 +442,14 @@ export async function retainPlayer(tournamentId: string, playerId: string, to: {
 }
 
 // Why a player can't go straight into a team, or null when they can.
-function cantRetain(s: AuctionState, team: Pick<AuctionTeam, "name" | "spent" | "squad">, playerId: string, as: RetainedAs, price: number): string | null {
+function cantRetain(s: AuctionState, team: Buyer, playerId: string, as: RetainedAs, price: number): string | null {
   const player = s.players.find((p) => p.id === playerId);
   if (!player) return "Choose a player from the list.";
   if (player.status === "sold") return `${player.name} is already in a team. Send them back to the pool first.`;
   if (s.currentId === playerId) return `${player.name} is on the block. Finish the bidding first.`;
   if (!RETAINED_AS.includes(as)) return "Choose captain, icon player, owner or retained.";
   if (!Number.isInteger(price) || price < 0 || price > AUCTION_LIMITS.maxPoints) return "Enter the player's price in points, or 0.";
-  return cantBuy(s, team, price)?.replace("this player", player.name) ?? null;
+  return cantBuy(s, team, playerId, price)?.replace("this player", player.name) ?? null;
 }
 
 // clock_timestamp, not now: a captain and icon player added together keep their order.
@@ -407,18 +465,19 @@ async function retain(db: PoolClient, s: AuctionState, actor: string, team: { id
 }
 
 // Add (id = null) or change a player category. Its base price is optional.
-export async function saveCategory(tournamentId: string, id: string | null, rawName: string, basePrice: number | null): Promise<AuctionResult> {
+export async function saveCategory(tournamentId: string, id: string | null, rawName: string, basePrice: number | null, maxPerTeam: number | null): Promise<AuctionResult> {
   return inAuction(tournamentId, async (db, s) => {
     const name = String(rawName).trim().replace(/\s+/g, " ").slice(0, 30);
     if (!name) return "Enter the category name, e.g. A.";
     if (basePrice !== null && (!Number.isInteger(basePrice) || basePrice < 1 || basePrice > s.settings.purse)) return "The base price must be 1 point or more, and within the purse.";
+    if (maxPerTeam !== null && !(Number.isInteger(maxPerTeam) && maxPerTeam >= 1 && maxPerTeam <= 40)) return "The most per team must be 1 to 40, or blank for no limit.";
     if (s.categories.some((c) => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) return `There's already a category called ${name}.`;
     if (id) {
       if (!s.categories.some((c) => c.id === id)) return "This category no longer exists.";
-      await db.query("UPDATE auction_categories SET name = $2, base_price = $3 WHERE id = $1", [id, name, basePrice]);
+      await db.query("UPDATE auction_categories SET name = $2, base_price = $3, max_per_team = $4 WHERE id = $1", [id, name, basePrice, maxPerTeam]);
     } else {
       if (s.categories.length >= MAX_CATEGORIES) return `You can have at most ${MAX_CATEGORIES} categories.`;
-      await db.query("INSERT INTO auction_categories (tournament_id, name, base_price) VALUES ($1, $2, $3)", [tournamentId, name, basePrice]);
+      await db.query("INSERT INTO auction_categories (tournament_id, name, base_price, max_per_team) VALUES ($1, $2, $3, $4)", [tournamentId, name, basePrice, maxPerTeam]);
     }
   });
 }

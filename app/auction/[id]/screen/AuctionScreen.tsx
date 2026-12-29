@@ -7,7 +7,7 @@ import { RETAINED_LABELS } from "@/lib/auction-rules";
 import BidClock from "../BidClock";
 import TeamLogo from "../TeamLogo";
 import TeamView from "../TeamView";
-import { useLive } from "../useLive";
+import { useAwake, useLive } from "../useLive";
 import Celebration, { hammer } from "./Celebration";
 import { BreakPanel, Sponsor, SquadsPanel, TopPanel } from "./ScreenPanels";
 
@@ -15,6 +15,7 @@ import { BreakPanel, Sponsor, SquadsPanel, TopPanel } from "./ScreenPanels";
 // result, with every team's purse along the bottom. Updates itself. The public live page uses it too.
 export default function AuctionScreen({ initial, stateUrl, pollMs = 1500 }: { initial: AuctionState; stateUrl: string; pollMs?: number }) {
   const { s, status, offset } = useLive(initial, stateUrl, pollMs);
+  useAwake();
   // Team shown full screen, and who was on the block when it was opened.
   const [viewing, setViewing] = useState<{ teamId: string; playerId: string | null } | null>(null);
 
@@ -105,7 +106,7 @@ export default function AuctionScreen({ initial, stateUrl, pollMs = 1500 }: { in
           <div className="text-center">
             <p className="text-sm font-bold uppercase tracking-[0.4em] text-gold-light">Player auction</p>
             <p className="mt-4 text-4xl font-black uppercase italic tracking-tight sm:text-6xl">Starting soon</p>
-            <p className="mt-4 text-xl text-white/60">{s.players.length} players · {s.teams.length} teams · {points(s.settings.purse)} purse each</p>
+            <p className="mt-4 text-xl text-white/60">{s.players.length} players · {s.teams.length} teams · {points(s.settings.purse)} purse{s.teams.every((t) => t.ownPurse === null) && " each"}</p>
             <Sponsor url={s.sponsorUrl} />
           </div>
         )}
@@ -148,7 +149,7 @@ export default function AuctionScreen({ initial, stateUrl, pollMs = 1500 }: { in
                 <span className="block truncate text-sm font-bold">{t.name}</span>
                 <span className="block text-sm font-black tabular-nums">{points(t.purseLeft)}</span>
                 <span className={`mt-1 block h-1 overflow-hidden rounded-full ${lead ? "bg-black/20" : "bg-white/10"}`}>
-                  <span className={`block h-full ${lead ? "bg-neutral-950" : "bg-gold"}`} style={{ width: `${Math.max(0, (t.purseLeft / s.settings.purse) * 100)}%` }} />
+                  <span className={`block h-full ${lead ? "bg-neutral-950" : "bg-gold"}`} style={{ width: `${Math.max(0, (t.purseLeft / t.purse) * 100)}%` }} />
                 </span>
                 <span className="mt-0.5 block text-[11px] opacity-70">{t.squad}/{s.settings.maxSquad} players</span>
               </span>

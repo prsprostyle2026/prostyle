@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getAuctionState, getBidPaths, requireAuctionAccess } from "@/lib/auction";
+import { countPendingPlayers, getAuctionState, getBidPaths, requireAuctionAccess } from "@/lib/auction";
 import { points } from "@/lib/tournament-options";
 import { SITE_URL } from "@/lib/site";
 import StaffBar from "../../components/StaffBar";
@@ -10,7 +10,9 @@ import { PageTitle, btn } from "../../tournaments/ui";
 import AuctionConsole from "./AuctionConsole";
 import AuctionSetup from "./AuctionSetup";
 import PlayerSetup from "./PlayerSetup";
+import ReadyCheck from "./ReadyCheck";
 import SharePanel from "./SharePanel";
+import StartOver from "./StartOver";
 
 export const metadata: Metadata = {
   title: "Player auction: Prostyle Sports Wear",
@@ -34,6 +36,10 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
   const back = user.role === "staff" ? `/manage/tournaments/${id}` : `/my-tournaments/${id}`;
   const sold = s.players.filter((p) => p.status === "sold");
   const started = sold.length > 0 || s.players.some((p) => p.status === "unsold") || s.currentId !== null;
+  // Players put in without bidding don't count: that happens while setting up.
+  const results = s.players.filter((p) => p.status !== "available" && !p.retainedAs).length;
+  const bidding = results > 0 || s.currentId !== null;
+  const pendingPlayers = bidding ? 0 : await countPendingPlayers(id);
 
   return (
     <>
@@ -66,7 +72,7 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
               )
             }
           >
-            {s.teams.length} teams · purse {points(s.settings.purse)} each · base price {points(s.settings.basePrice)} · {sold.length} of {s.players.length} players sold
+            {s.teams.length} teams · purse {points(s.settings.purse)}{s.teams.every((t) => t.ownPurse === null) && " each"} · base price {points(s.settings.basePrice)} · {sold.length} of {s.players.length} players sold
           </PageTitle>
         </div>
 
@@ -76,6 +82,7 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
           </p>
         ) : (
           <>
+            {!bidding && <ReadyCheck s={s} pendingPlayers={pendingPlayers} />}
             <details open={s.teams.length < 2} className="mt-6 rounded-2xl border border-foreground/10 shadow-sm">
               <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold">
                 Auction setup: purse, base price and teams ({s.teams.length})
@@ -100,6 +107,14 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
                 <SharePanel s={s} bidPaths={bidPaths} siteUrl={SITE_URL} />
               </div>
             </details>
+            {bidding && (
+              <details className="mt-3 rounded-2xl border border-foreground/10 shadow-sm">
+                <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold">Start over after a practice run</summary>
+                <div className="border-t border-foreground/10 p-4 sm:p-5">
+                  <StartOver tournamentId={id} results={results} />
+                </div>
+              </details>
+            )}
             {s.players.length === 0 ? (
               <p className="mt-6 rounded-xl border border-foreground/10 px-4 py-10 text-center text-sm text-foreground/60">
                 No players in the auction pool yet. Only confirmed registrations are auctioned: confirm players on the tournament page first.

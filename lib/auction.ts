@@ -35,9 +35,13 @@ export type AuctionSettings = {
   timer: number; // seconds per bid, 0 = no clock
   steps: BidStep[]; // bigger bid steps at higher prices
   roleMin: Record<string, number>; // fewest of each player type, a reminder only
+  unsoldBase: number | null; // what unsold players start at when they come back, null = as usual
+  reserve: boolean; // teams must keep the base price for the rest of their fewest players
+  stopLate: boolean; // owners' phones can't bid once the clock reaches 0
+  confirm: boolean; // ask before sold and unsold
 };
 
-export type AuctionCategory = { id: string; name: string; basePrice: number | null };
+export type AuctionCategory = { id: string; name: string; basePrice: number | null; maxPerTeam: number | null };
 
 export type AuctionTeam = {
   id: string;
@@ -45,6 +49,8 @@ export type AuctionTeam = {
   ownerName: string;
   ownerPhone: string;
   logoUrl: string | null;
+  ownPurse: number | null; // set when it isn't the same as everyone's
+  purse: number;
   spent: number;
   squad: number; // players bought
   purseLeft: number;
@@ -100,9 +106,9 @@ export type AuctionState = {
 };
 
 // Most a team can bid now: keep the base price for each slot it still has to fill after this player.
-export function maxBidFor(s: AuctionSettings, spent: number, squad: number) {
-  const left = s.purse - spent;
-  const slotsAfter = Math.max(0, s.minSquad - (squad + 1));
+export function maxBidFor(s: AuctionSettings, team: { purse: number; spent: number; squad: number }) {
+  const left = team.purse - team.spent;
+  const slotsAfter = s.reserve ? Math.max(0, s.minSquad - (team.squad + 1)) : 0;
   return Math.max(0, left - slotsAfter * s.basePrice);
 }
 
@@ -115,6 +121,7 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
       name: string; kind: string; purse: number; base: number; inc: number; min: number; max: number;
       player: string | null; last: string | null; updated: string | null; now: number; timer: number; timerFrom: number | null;
       steps: BidStep[]; roleMin: Record<string, number>; screen: Screen; breakText: string; sponsor: string | null; live: boolean; playerList: boolean; ownerBids: boolean;
+      unsoldBase: number | null; reserve: boolean; stopLate: boolean; confirm: boolean;
     }>(
       `SELECT name, kind, auction_purse AS purse, auction_base_price AS base, auction_increment AS inc,
               auction_min_squad AS min, auction_max_squad AS max, auction_player_id AS player,
@@ -122,23 +129,25 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
               (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS now, auction_timer AS timer,
               (extract(epoch FROM auction_timer_from) * 1000)::float8 AS "timerFrom",
               auction_steps AS steps, auction_role_min AS "roleMin", auction_screen AS screen, auction_break_text AS "breakText",
-              auction_sponsor_id AS sponsor, auction_public AS live, auction_player_list AS "playerList", auction_owner_bids AS "ownerBids"
+              auction_sponsor_id AS sponsor, auction_public AS live, auction_player_list AS "playerList", auction_owner_bids AS "ownerBids",
+              auction_unsold_base AS "unsoldBase", auction_reserve AS reserve, auction_stop_late AS "stopLate", auction_confirm AS confirm
        FROM tournaments WHERE id = $1`,
       [tournamentId],
     )
   ).rows[0];
   if (!t) return null;
-  const settings: AuctionSettings = { purse: t.purse, basePrice: t.base, increment: t.inc, minSquad: t.min, maxSquad: t.max, timer: t.timer, steps: t.steps, roleMin: t.roleMin };
+  const settings: AuctionSettings = { purse: t.purse, basePrice: t.base, increment: t.inc, minSquad: t.min, maxSquad: t.max, timer: t.timer, steps: t.steps, roleMin: t.roleMin,
+    unsoldBase: t.unsoldBase, reserve: t.reserve, stopLate: t.stopLate, confirm: t.confirm };
   const categories = (
     await db.query<AuctionCategory>(
-      `SELECT id, name, base_price AS "basePrice" FROM auction_categories WHERE tournament_id = $1 ORDER BY base_price DESC NULLS LAST, name`,
+      `SELECT id, name, base_price AS "basePrice", max_per_team AS "maxPerTeam" FROM auction_categories WHERE tournament_id = $1 ORDER BY base_price DESC NULLS LAST, name`,
       [tournamentId],
     )
   ).rows;
 
   const teamRows = (
-    await db.query<{ id: string; name: string; ownerName: string; ownerPhone: string; logoId: string | null; spent: number; squad: number }>(
-      `SELECT a.id, a.name, a.owner_name AS "ownerName", a.owner_phone AS "ownerPhone", a.logo_id AS "logoId",
+    await db.query<{ id: string; name: string; ownerName: string; ownerPhone: string; logoId: string | null; ownPurse: number | null; spent: number; squad: number }>(
+      `SELECT a.id, a.name, a.owner_name AS "ownerName", a.owner_phone AS "ownerPhone", a.logo_id AS "logoId", a.purse AS "ownPurse",
               coalesce(sum(r.sold_price), 0)::int AS spent, count(r.id)::int AS squad
        FROM auction_teams a
        LEFT JOIN tournament_registrations r ON r.auction_team_id = a.id AND r.auction_status = 'sold'
@@ -147,13 +156,17 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
       [tournamentId],
     )
   ).rows;
-  const teams: AuctionTeam[] = teamRows.map(({ logoId, ...tm }) => ({
-    ...tm,
-    logoUrl: uploadUrl(logoId),
-    purseLeft: settings.purse - tm.spent,
-    maxBid: maxBidFor(settings, tm.spent, tm.squad),
-    full: tm.squad >= settings.maxSquad,
-  }));
+  const teams: AuctionTeam[] = teamRows.map(({ logoId, ...tm }) => {
+    const purse = tm.ownPurse ?? settings.purse;
+    return {
+      ...tm,
+      purse,
+      logoUrl: uploadUrl(logoId),
+      purseLeft: purse - tm.spent,
+      maxBid: maxBidFor(settings, { ...tm, purse }),
+      full: tm.squad >= settings.maxSquad,
+    };
+  });
 
   const playerRows = (
     await db.query<Omit<AuctionPlayer, "photoUrl" | "basePrice"> & { photoId: string }>(
@@ -168,11 +181,15 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
       [tournamentId, t.player],
     )
   ).rows;
-  const players = playerRows.map(({ photoId, ...p }) => ({
-    ...p,
-    photoUrl: `/files/${photoId}`,
-    basePrice: p.ownBase ?? categories.find((c) => c.id === p.categoryId)?.basePrice ?? settings.basePrice,
-  }));
+  const players = playerRows.map(({ photoId, ...p }) => {
+    const usual = p.ownBase ?? categories.find((c) => c.id === p.categoryId)?.basePrice ?? settings.basePrice;
+    return {
+      ...p,
+      photoUrl: `/files/${photoId}`,
+      // Coming back after going unsold can only make a player cheaper.
+      basePrice: p.status === "unsold" && settings.unsoldBase !== null ? Math.min(usual, settings.unsoldBase) : usual,
+    };
+  });
 
   let bids: AuctionBid[] = [];
   if (t.player) {
@@ -245,6 +262,12 @@ export async function teamForBidKey(key: string): Promise<{ teamId: string; tour
     [key],
   );
   return rows[0] ?? null;
+}
+
+// Registrations staff haven't confirmed or rejected yet: those players aren't in the auction.
+export async function countPendingPlayers(tournamentId: string): Promise<number> {
+  const { rows } = await query<{ n: number }>("SELECT count(*)::int AS n FROM tournament_registrations WHERE tournament_id = $1 AND team_id IS NULL AND status = 'pending'", [tournamentId]);
+  return rows[0].n;
 }
 
 // Each team's bidding link, for the auction page only. Never part of the auction state, which other people see.

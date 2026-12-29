@@ -6,6 +6,7 @@ import { openWhatsApp, publicBase } from "@/app/components/whatsapp";
 import type { AuctionState } from "@/lib/auction";
 import { IMAGE_TYPES } from "@/lib/tournament-options";
 import { renewBidLink, saveSponsor, setSharing } from "../actions";
+import { safely } from "./safely";
 
 const plain = "rounded-lg border border-foreground/15 px-3 py-1.5 text-xs font-semibold hover:bg-foreground/5 disabled:opacity-50";
 
@@ -15,10 +16,11 @@ export default function SharePanel({ s, bidPaths, siteUrl }: { s: AuctionState; 
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState("");
   const [sponsor, saveLogo, saving] = useActionState(
-    async (prev: Awaited<ReturnType<typeof saveSponsor>>, fd: FormData) => saveSponsor(s.tournamentId, prev, await shrinkFormImages(fd, ["sponsor"], 1000)),
+    async (prev: Awaited<ReturnType<typeof saveSponsor>>, fd: FormData): ReturnType<typeof saveSponsor> =>
+      safely(async () => saveSponsor(s.tournamentId, prev, await shrinkFormImages(fd, ["sponsor"], 1000)), 60),
     undefined,
   );
-  const toggle = (what: "players" | "public" | "owners", on: boolean) => start(async () => setMsg((await setSharing(s.tournamentId, what, on))?.error ?? ""));
+  const toggle = (what: "players" | "public" | "owners", on: boolean) => start(async () => setMsg((await safely(() => setSharing(s.tournamentId, what, on)))?.error ?? ""));
   const link = (path: string) => (publicBase(siteUrl) ?? window.location.origin) + path;
   const copy = async (path: string) => {
     try {
@@ -85,7 +87,7 @@ export default function SharePanel({ s, bidPaths, siteUrl }: { s: AuctionState; 
                       disabled={pending}
                       onClick={() => {
                         if (confirm(`Make a new link for ${t.name}? The old link stops working at once.`)) {
-                          start(async () => setMsg((await renewBidLink(s.tournamentId, t.id))?.error ?? "New link made. Send it to the owner."));
+                          start(async () => setMsg((await safely(() => renewBidLink(s.tournamentId, t.id)))?.error ?? "New link made. Send it to the owner."));
                         }
                       }}
                       className={plain}

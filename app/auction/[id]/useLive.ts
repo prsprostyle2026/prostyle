@@ -66,6 +66,30 @@ export function useSecondsLeft(s: AuctionState, offset: number | null) {
   return Math.min(s.settings.timer, Math.max(0, s.settings.timer - (t + offset - s.timerFrom!) / 1000));
 }
 
+// Keeps the screen from dimming or locking while the page is open. Browsers without it carry on as usual.
+export function useAwake() {
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null;
+    let gone = false;
+    const hold = async () => {
+      if (document.hidden) return;
+      try {
+        lock = await navigator.wakeLock.request("screen");
+        if (gone) lock.release().catch(() => {});
+      } catch {
+        // Not supported, or low battery.
+      }
+    };
+    hold();
+    document.addEventListener("visibilitychange", hold); // it's let go whenever the page is hidden
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", hold);
+      lock?.release().catch(() => {});
+    };
+  }, []);
+}
+
 // Keyboard shortcuts for the auctioneer. Ignored while typing, with a team view open, or with Ctrl/Alt held.
 export function useKeys(onKey: (key: string) => void) {
   const handle = useEffectEvent(onKey);

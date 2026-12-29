@@ -34,8 +34,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/files/[id]">) {
       "Content-Length": String(file.data.length),
       "X-Content-Type-Options": "nosniff",
       "Content-Disposition": "inline",
+      // Player photos are kept by the browser for a while, so the auction page doesn't load them all again after each player.
       // Files never change (a new upload gets a new id), so public ones can be cached for good.
-      "Cache-Control": isPublic ? "public, max-age=31536000, immutable" : shared ? "private, max-age=600" : "private, no-store",
+      "Cache-Control": isPublic ? "public, max-age=31536000, immutable" : file.kind === "player_photo" ? "private, max-age=600" : "private, no-store",
     },
   });
 }

@@ -3,13 +3,14 @@
 import { useMemo, useState, useTransition } from "react";
 import type { AuctionPlayer, AuctionState, AuctionTeam } from "@/lib/auction";
 import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, points, regNoQuery } from "@/lib/tournament-options";
-import { RETAINED_LABELS, SCREENS, SCREEN_LABELS, BREAK_TEXT_MAX, cantBid, squadOf, type Screen } from "@/lib/auction-rules";
-import { editResult, placeBid, putOnBlock, sellPlayer, setClock, setScreen, undoBid, undoResult, unsoldPlayer, withdrawPlayer, type AuctionResult } from "../actions";
+import { RETAINED_LABELS, SCREENS, SCREEN_LABELS, BREAK_TEXT_MAX, cantBid, squadOf, stepAt, type Screen } from "@/lib/auction-rules";
+import { editResult, placeBid, putOnBlock, reopenBidding, sellPlayer, setClock, setScreen, undoBid, undoResult, unsoldPlayer, withdrawPlayer, type AuctionResult } from "../actions";
 import BidClock from "./BidClock";
 import RoleBalance from "./RoleBalance";
 import TeamLogo from "./TeamLogo";
 import TeamView from "./TeamView";
-import { useKeys, useLive } from "./useLive";
+import { safely } from "./safely";
+import { useAwake, useKeys, useLive } from "./useLive";
 
 type Run = (fn: () => Promise<AuctionResult>, after?: () => void) => void;
 
@@ -17,12 +18,13 @@ type Run = (fn: () => Promise<AuctionResult>, after?: () => void) => void;
 // It also asks for news itself, because owners may be bidding from their phones.
 export default function AuctionConsole({ s: initial }: { s: AuctionState }) {
   const { s, status, offset } = useLive(initial, `/auction/${initial.tournamentId}/state`, 1500);
+  useAwake();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   const [viewing, setViewing] = useState<string | null>(null); // team shown full screen
   const run: Run = (fn, after) =>
     start(async () => {
-      const r = await fn();
+      const r = await safely(fn);
       setError(r?.error ?? "");
       if (!r) after?.();
     });
@@ -39,7 +41,7 @@ export default function AuctionConsole({ s: initial }: { s: AuctionState }) {
       <Progress total={s.players.length} sold={sold.length} unsold={unsold.length} />
       {status !== "ok" && (
         <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-semibold text-danger">
-          No connection to the server. What you see may be out of date.
+          No connection to the server. What you see may be out of date. If this doesn&apos;t clear, reload the page.
         </p>
       )}
       {error && (
@@ -95,17 +97,17 @@ function Block({ s, current, pending, run, offset }: { s: AuctionState; current:
   const category = s.categories.find((c) => c.id === current.categoryId);
   const bidFor = (t: AuctionTeam) => run(() => placeBid(id, current.id, t.id, bidAmount), () => setCustom(""));
   const sell = () => {
-    if (seen !== null && confirm(`Sell ${current.name} to ${leader?.name} for ${points(seen)}?`)) run(() => sellPlayer(id, current.id, seen));
+    if (seen !== null && (!s.settings.confirm || confirm(`Sell ${current.name} to ${leader?.name} for ${points(seen)}?`))) run(() => sellPlayer(id, current.id, seen));
   };
   const markUnsold = () => {
-    if (confirm(`Mark ${current.name} unsold?${s.bid ? " The bids will be cleared." : ""}`)) run(() => unsoldPlayer(id, current.id, seen));
+    if (!s.settings.confirm || confirm(`Mark ${current.name} unsold?${s.bid ? " The bids will be cleared." : ""}`)) run(() => unsoldPlayer(id, current.id, seen));
   };
   const undo = () => {
     if (seen !== null) run(() => undoBid(id, current.id, seen));
   };
   useKeys((key) => {
     if (pending) return;
-    const t = /^[1-9]$/.test(key) ? s.teams[Number(key) - 1] : undefined;
+    const t = /^[0-9]$/.test(key) ? s.teams[(Number(key) || 10) - 1] : undefined;
     if (t) {
       if (!cantBid(s, t, bidAmount)) bidFor(t);
     } else if (key === "s") sell();
@@ -170,6 +172,19 @@ function Block({ s, current, pending, run, offset }: { s: AuctionState; current:
           <p className="text-sm font-bold">
             Tap the bidding team · {customBid ? "custom" : "next"} bid <span className="tabular-nums text-accent-ink">{points(bidAmount)}</span>
           </p>
+          <div className="flex flex-wrap items-center gap-2">
+          {[1, 2, 5].map((n) => s.nextBid + n * stepAt(s.settings, s.nextBid)).map((jump) => (
+            <button
+              key={jump}
+              type="button"
+              aria-pressed={customBid === jump}
+              title={`Jump the bid to ${points(jump)}`}
+              onClick={() => setCustom(customBid === jump ? "" : String(jump))}
+              className={`rounded-full border px-3 py-1 text-xs font-bold tabular-nums ${customBid === jump ? "border-accent bg-accent text-accent-foreground" : "border-foreground/15 hover:bg-foreground/5"}`}
+            >
+              {jump.toLocaleString("en-IN")}
+            </button>
+          ))}
           <label className="flex items-center gap-2 text-xs font-semibold text-foreground/70">
             Custom bid
             <input
@@ -182,6 +197,7 @@ function Block({ s, current, pending, run, offset }: { s: AuctionState; current:
               className="w-28 rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-sm outline-none focus:border-accent"
             />
           </label>
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-4">
           {s.teams.map((t, i) => {
@@ -199,7 +215,7 @@ function Block({ s, current, pending, run, offset }: { s: AuctionState; current:
                     : "border-foreground/10 bg-background hover:-translate-y-0.5 hover:border-accent hover:shadow-md disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:shadow-none"
                 }`}
               >
-                {i < 9 && <kbd className="absolute right-1.5 top-1.5 hidden rounded border border-foreground/15 px-1 text-[10px] font-bold text-foreground/50 lg:block">{i + 1}</kbd>}
+                {i < 10 && <kbd className="absolute right-1.5 top-1.5 hidden rounded border border-foreground/15 px-1 text-[10px] font-bold text-foreground/50 lg:block">{(i + 1) % 10}</kbd>}
                 <TeamLogo name={t.name} url={t.logoUrl} size={40} />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-bold">{t.name}</span>
@@ -249,7 +265,7 @@ function Block({ s, current, pending, run, offset }: { s: AuctionState; current:
             Take off block
           </button>
         </div>
-        <p className="hidden text-xs text-foreground/55 lg:block">Keyboard: 1 to 9 bid for a team · S sold · X unsold · U undo last bid · C restart clock</p>
+        <p className="hidden text-xs text-foreground/55 lg:block">Keyboard: 1 to 9 (0 for the 10th) bid for a team · S sold · X unsold · U undo last bid · C restart clock</p>
       </div>
     </section>
   );
@@ -281,7 +297,7 @@ function Purses({ s, onOpen }: { s: AuctionState; onOpen: (teamId: string) => vo
                 <span className="shrink-0 font-bold tabular-nums">{points(t.purseLeft)}</span>
               </span>
               <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-foreground/10">
-                <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(0, (t.purseLeft / s.settings.purse) * 100)}%` }} />
+                <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(0, (t.purseLeft / t.purse) * 100)}%` }} />
               </span>
               <span className="mt-0.5 block text-[11px] text-foreground/55">
                 {t.squad}/{s.settings.maxSquad} players{t.squad < s.settings.minSquad ? ` · needs ${s.settings.minSquad - t.squad} more` : ""}
@@ -320,6 +336,7 @@ function NextPlayer({ s, available, unsold, pending, run }: {
   const only = { role: role || undefined, categoryId: category || undefined };
   const what = [s.categories.find((c) => c.id === category)?.name, role].filter(Boolean).join(" ") || "player";
   const random = (pool: "available" | "unsold") => run(() => putOnBlock(s.tournamentId, null, pool, only));
+  const inOrder = () => run(() => putOnBlock(s.tournamentId, null, "available", only, "next"));
   useKeys((key) => {
     if (!pending && key === "n" && nAvailable > 0) random("available");
   });
@@ -337,7 +354,7 @@ function NextPlayer({ s, available, unsold, pending, run }: {
   return (
     <section aria-label="Next player" className="space-y-5 rounded-2xl border border-foreground/10 p-5 shadow-sm sm:p-6">
       {last && (
-        <div className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm ${last.status === "sold" ? "bg-green-600/10" : "bg-foreground/5"}`}>
+        <div className={`flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm ${last.status === "sold" ? "bg-green-600/10" : "bg-foreground/5"}`}>
           {lastTeam && <TeamLogo name={lastTeam.name} url={lastTeam.logoUrl} size={32} />}
           <p>
             <span className="text-foreground/60">Last:</span> <span className="font-bold">{last.name}</span>{" "}
@@ -347,6 +364,19 @@ function NextPlayer({ s, available, unsold, pending, run }: {
               "unsold"
             )}
           </p>
+          {!last.retainedAs && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                if (last.status === "unsold") run(() => putOnBlock(s.tournamentId, last.id));
+                else if (confirm(`Take back the sale of ${last.name} and carry on bidding?`)) run(() => reopenBidding(s.tournamentId, last.id));
+              }}
+              className="ml-auto rounded-lg border border-foreground/20 px-3 py-1.5 text-xs font-bold hover:bg-foreground/5 disabled:opacity-40"
+            >
+              {last.status === "sold" ? "Undo sale, reopen bidding" : "Put up again"}
+            </button>
+          )}
         </div>
       )}
       <div>
@@ -376,6 +406,15 @@ function NextPlayer({ s, available, unsold, pending, run }: {
             className="rounded-xl bg-accent px-5 py-3 text-sm font-black uppercase tracking-wider text-accent-foreground shadow-md shadow-accent/20 hover:bg-accent-hover disabled:opacity-40"
           >
             Random {what} ({nAvailable} left)
+          </button>
+          <button
+            type="button"
+            disabled={pending || nAvailable === 0}
+            onClick={inOrder}
+            title="The lowest registration number not auctioned yet"
+            className="rounded-xl border border-foreground/15 px-4 py-3 text-sm font-bold hover:bg-foreground/5 disabled:opacity-40"
+          >
+            Next in order
           </button>
           <button
             type="button"

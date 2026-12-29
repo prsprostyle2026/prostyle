@@ -499,3 +499,17 @@ CREATE TABLE IF NOT EXISTS recent_designs (
   created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS recent_designs_latest_idx ON recent_designs (delivered_on DESC, created_at DESC);
+
+-- More auction options, all optional.
+-- What unsold players start at when they come back (null = their usual base price).
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_unsold_base int CHECK (auction_unsold_base > 0);
+-- Teams must keep the base price for the rest of their fewest players.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_reserve     boolean NOT NULL DEFAULT true;
+-- Owners' phones can't bid once the clock reaches 0. The auctioneer always can.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_stop_late   boolean NOT NULL DEFAULT false;
+-- Ask "are you sure?" before sold and unsold.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_confirm     boolean NOT NULL DEFAULT true;
+-- A team's own purse, when it isn't the same as everyone's.
+ALTER TABLE auction_teams ADD COLUMN IF NOT EXISTS purse int CHECK (purse > 0);
+-- Most players one team can have from a category.
+ALTER TABLE auction_categories ADD COLUMN IF NOT EXISTS max_per_team int CHECK (max_per_team BETWEEN 1 AND 40);

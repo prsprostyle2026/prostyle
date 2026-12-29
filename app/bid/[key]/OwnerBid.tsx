@@ -6,7 +6,8 @@ import BidClock from "@/app/auction/[id]/BidClock";
 import RoleBalance from "@/app/auction/[id]/RoleBalance";
 import TeamLogo from "@/app/auction/[id]/TeamLogo";
 import TeamView from "@/app/auction/[id]/TeamView";
-import { useLive } from "@/app/auction/[id]/useLive";
+import { safely } from "@/app/auction/[id]/safely";
+import { useAwake, useLive, useSecondsLeft } from "@/app/auction/[id]/useLive";
 import type { AuctionState } from "@/lib/auction";
 import { cantBid } from "@/lib/auction-rules";
 import { points } from "@/lib/tournament-options";
@@ -14,6 +15,8 @@ import { points } from "@/lib/tournament-options";
 // One big bid button for the owner's own team, with the player, the price and their purse.
 export default function OwnerBid({ initial, bidKey, teamId }: { initial: AuctionState; bidKey: string; teamId: string }) {
   const { s, status, offset, reload } = useLive(initial, `/bid/${bidKey}/state`, 1200);
+  useAwake();
+  const secondsLeft = useSecondsLeft(s, offset);
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   const [viewing, setViewing] = useState(false);
@@ -29,11 +32,11 @@ export default function OwnerBid({ initial, bidKey, teamId }: { initial: Auction
       </main>
     );
   }
-  const why = cantBid(s, me, s.nextBid);
+  const why = cantBid(s, me, s.nextBid) || (s.settings.stopLate && secondsLeft === 0 ? "Time's up" : "");
   const leading = leader?.id === me.id;
   const bid = () =>
     start(async () => {
-      const r = await ownerBid(bidKey, p!.id, s.nextBid);
+      const r = await safely(() => ownerBid(bidKey, p!.id, s.nextBid));
       setError(r?.error ?? "");
       reload();
     });

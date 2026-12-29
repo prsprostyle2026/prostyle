@@ -5,6 +5,7 @@ import type { AuctionCategory, AuctionPlayer, AuctionState } from "@/lib/auction
 import { MAX_CATEGORIES, RETAINED_AS, RETAINED_LABELS, type RetainedAs } from "@/lib/auction-rules";
 import { points, regNoQuery } from "@/lib/tournament-options";
 import { deleteCategory, retainPlayer, saveCategory, setPlayerPricing, type AuctionResult } from "../actions";
+import { safely } from "./safely";
 
 const input = "rounded-lg border border-foreground/15 bg-background px-2.5 py-1.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30";
 const gold = "rounded-lg bg-accent px-3 py-1.5 text-sm font-bold text-accent-foreground hover:bg-accent-hover disabled:opacity-50";
@@ -18,7 +19,7 @@ function useAction() {
   const [error, setError] = useState("");
   const run = (fn: () => Promise<AuctionResult>, after?: () => void) =>
     start(async () => {
-      const r = await fn();
+      const r = await safely(fn);
       setError(r?.error ?? "");
       if (!r) after?.();
     });
@@ -40,18 +41,20 @@ function Categories({ s }: { s: AuctionState }) {
   const { pending, run, note } = useAction();
   const [name, setName] = useState("");
   const [base, setBase] = useState("");
+  const [most, setMost] = useState("");
   return (
     <section aria-label="Player categories" className="space-y-3">
       <div>
         <h3 className="text-sm font-bold">Player categories (optional)</h3>
         <p className="text-xs text-foreground/60">
-          For example A, B and C, each with its own base price. Leave the price blank to use the auction&apos;s base price of {points(s.settings.basePrice)}.
+          For example A, B and C, each with its own base price. Leave the price blank to use the auction&apos;s base price of {points(s.settings.basePrice)}. &ldquo;Most per team&rdquo; stops a team buying more
+          than that many from the category; leave it blank for no limit.
         </p>
       </div>
       {s.categories.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {s.categories.map((c) => (
-            <CategoryRow key={`${c.id}|${c.name}|${c.basePrice}`} s={s} c={c} />
+            <CategoryRow key={`${c.id}|${c.name}|${c.basePrice}|${c.maxPerTeam}`} s={s} c={c} />
           ))}
         </ul>
       )}
@@ -59,15 +62,17 @@ function Categories({ s }: { s: AuctionState }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => saveCategory(s.tournamentId, null, name, price(base)), () => {
+            run(() => saveCategory(s.tournamentId, null, name, price(base), price(most)), () => {
               setName("");
               setBase("");
+              setMost("");
             });
           }}
           className="flex flex-wrap items-center gap-2"
         >
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} required placeholder="Category, e.g. A" aria-label="Category name" className={`${input} w-40`} />
           <input value={base} onChange={(e) => setBase(e.target.value)} type="number" min={1} placeholder="Base price" aria-label="Category base price" className={`${input} w-32`} />
+          <input value={most} onChange={(e) => setMost(e.target.value)} type="number" min={1} max={40} placeholder="Most per team" aria-label="Most per team from this category" className={`${input} w-36`} />
           <button type="submit" disabled={pending} className={gold}>+ Add category</button>
         </form>
       )}
@@ -80,15 +85,17 @@ function CategoryRow({ s, c }: { s: AuctionState; c: AuctionCategory }) {
   const { pending, run, note } = useAction();
   const [name, setName] = useState(c.name);
   const [base, setBase] = useState(c.basePrice === null ? "" : String(c.basePrice));
-  const changed = name.trim() !== c.name || price(base) !== c.basePrice;
+  const [most, setMost] = useState(c.maxPerTeam === null ? "" : String(c.maxPerTeam));
+  const changed = name.trim() !== c.name || price(base) !== c.basePrice || price(most) !== c.maxPerTeam;
   const count = s.players.filter((p) => p.categoryId === c.id).length;
   return (
     <li className="space-y-1 rounded-xl border border-foreground/10 p-2">
       <div className="flex items-center gap-2">
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} aria-label="Category name" className={`${input} w-24 font-bold`} />
         <input value={base} onChange={(e) => setBase(e.target.value)} type="number" min={1} placeholder={String(s.settings.basePrice)} aria-label={`Base price for ${c.name}`} className={`${input} w-24`} />
+        <input value={most} onChange={(e) => setMost(e.target.value)} type="number" min={1} max={40} placeholder="No limit" title="Most per team" aria-label={`Most per team from ${c.name}`} className={`${input} w-24`} />
         {changed ? (
-          <button type="button" disabled={pending} onClick={() => run(() => saveCategory(s.tournamentId, c.id, name, price(base)))} className={gold}>Save</button>
+          <button type="button" disabled={pending} onClick={() => run(() => saveCategory(s.tournamentId, c.id, name, price(base), price(most)))} className={gold}>Save</button>
         ) : (
           <button
             type="button"
