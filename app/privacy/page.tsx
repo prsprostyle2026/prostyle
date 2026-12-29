@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "How Prostyle Sports Wear collects, uses and protects the personal information you share with us.",
 };
 
-const UPDATED = "28 December 2026";
+const UPDATED = "29 December 2026";
 
 // Public privacy policy. Keep it in step with what the site actually collects (enquiry form,
 // tournament registrations, staff sign-in cookie) whenever a form changes.
@@ -24,7 +24,8 @@ export default function PrivacyPage() {
           <Bullets>
             <li>
               <strong>Wholesale enquiries:</strong> your name, mobile number, team or organisation, email address, the
-              product and quantity you&apos;re interested in, and your message.
+              product and quantity you&apos;re interested in, your message, and
+              any photos or logos you attach.
             </li>
             <li>
               <strong>Tournament registrations:</strong> the player&apos;s name, mobile number and email; cricket profile
@@ -37,6 +38,10 @@ export default function PrivacyPage() {
           <p>
             We don&apos;t use advertising or tracking cookies. The only cookie this site sets is a sign-in cookie for our
             own staff.
+          </p>
+          <p>
+            We count how many times each public page is opened and how often the quote, WhatsApp and phone links are tapped.
+            These are daily totals only: we don&apos;t record who you are, your IP address or your device.
           </p>
         </Section>
 

@@ -19,6 +19,7 @@ export type Enquiry = {
   result: string | null;
   resultNote: string;
   createdAt: string;
+  files: { id: string; name: string; isImage: boolean }[];
   history: AuditLine[];
 };
 
@@ -45,7 +46,9 @@ export async function getEnquiries(filter: EnquiryFilter): Promise<Enquiry[]> {
   const { rows } = await query<Omit<Enquiry, "history">>(
     `SELECT id, name, phone, email, organisation, product, quantity, message,
             attended_by AS "attendedBy", ${IST("attended_at")} AS "attendedAt",
-            result, result_note AS "resultNote", ${IST("created_at")} AS "createdAt"
+            result, result_note AS "resultNote", ${IST("created_at")} AS "createdAt",
+            COALESCE((SELECT json_agg(json_build_object('id', u.id, 'name', u.file_name, 'isImage', u.content_type LIKE 'image/%') ORDER BY array_position(file_ids, u.id))
+                      FROM uploads u WHERE u.id = ANY(file_ids)), '[]') AS files
      FROM enquiries WHERE ${WHERE[filter]}
      ORDER BY created_at DESC LIMIT 500`,
     usesClosed ? [CLOSED_RESULTS] : [],

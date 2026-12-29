@@ -18,4 +18,8 @@ export const CLOSED_RESULTS: readonly EnquiryResult[] = ["Order confirmed", "Not
 
 export const OTHER_PRODUCT = "Other / not sure";
 
+// Photos or logos sent with an enquiry.
+export const MAX_ENQUIRY_FILES = 3;
+export const ENQUIRY_FILES_PER_DAY = 200; // across all enquiries, so a bot can't fill the database
+
 export const LIMITS = { name: 100, email: 254, organisation: 120, product: 80, message: 2000, note: 1000 } as const;

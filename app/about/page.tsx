@@ -24,7 +24,7 @@ const VALUES = [
   },
   {
     title: "Colour that lasts",
-    text: "Sublimation has no ink layer to crack, peel or fade. Unlimited colours and all-over designs cost the same as a plain one, and still look new after a season of washes.",
+    text: "Sublimation has no ink layer to crack or peel. Unlimited colours and all-over designs cost the same as a plain one, and still look new after a season of washes.",
   },
   {
     title: "Fabric for the job",
@@ -70,7 +70,7 @@ export default function AboutPage() {
           </p>
           <p>
             That&apos;s why we chose sublimation. Instead of printing on top of the fabric, the design becomes part of it.
-            Bold colours, gradients, patterns, names and numbers all come out sharp, never crack or peel, and stay
+            Bold colours, gradients, patterns, names and numbers all come out sharp, won&apos;t crack or peel, and stay
             breathable because there&apos;s no heavy ink layer.
           </p>
           <p>

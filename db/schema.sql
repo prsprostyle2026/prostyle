@@ -426,7 +426,7 @@ ALTER TABLE tournaments ALTER COLUMN starts_on DROP NOT NULL;
 -- list here would reject files already stored. Team logos are public, like tournament banners.
 ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
 ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check
-  CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card', 'team_logo', 'sponsor_logo', 'delivered_design'));
+  CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card', 'team_logo', 'sponsor_logo', 'delivered_design', 'enquiry_file'));
 ALTER TABLE auction_teams ADD COLUMN IF NOT EXISTS logo_id uuid REFERENCES uploads(id);
 
 -- Registration number for players of open (auction) tournaments: 1, 2, 3... per tournament, in the
@@ -523,3 +523,16 @@ ALTER TABLE recent_designs ADD COLUMN IF NOT EXISTS review_note text NOT NULL DE
 ALTER TABLE recent_designs ADD COLUMN IF NOT EXISTS reviewed_by text;
 ALTER TABLE recent_designs ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 CREATE INDEX IF NOT EXISTS recent_designs_image_idx ON recent_designs (image_id);
+
+-- Photos and logos sent with a website enquiry. Only staff can open them.
+ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS file_ids uuid[] NOT NULL DEFAULT '{}';
+CREATE INDEX IF NOT EXISTS uploads_enquiry_idx ON uploads (created_at) WHERE kind = 'enquiry_file';
+
+-- Visitor counts for the public pages: one row per day, event and page. Nothing about the visitor is kept.
+CREATE TABLE IF NOT EXISTS site_counts (
+  day   date NOT NULL,
+  event text NOT NULL,   -- one of HIT_EVENTS in lib/visit-options.ts
+  path  text NOT NULL,
+  n     int  NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, event, path)
+);

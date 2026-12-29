@@ -3,10 +3,17 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { DESIGN_IMAGE, type Design } from "@/lib/designs";
+import { quoteMessage, whatsappHref } from "@/lib/contact";
+import { DESIGN_COLOURS, DESIGN_IMAGE, type Design, type DesignColour } from "@/lib/designs";
 
-// Grid of catalogue designs. Tapping one opens it large, with previous / next and an enquiry link.
-export default function DesignGallery({ designs }: { designs: Design[] }) {
+// Grid of catalogue designs, which can be narrowed to one colour. Tapping one opens it large, with previous / next and an enquiry link.
+const DOTS: Record<DesignColour, string> = {
+  Red: "#dc2626", Orange: "#f4511e", Yellow: "#eab308", Green: "#16a34a", Blue: "#2563eb", Pink: "#db2777", Black: "#111111", Grey: "#8b929c", White: "#ffffff",
+};
+
+export default function DesignGallery({ designs: all }: { designs: Design[] }) {
+  const [colour, setColour] = useState<DesignColour | null>(null);
+  const designs = colour ? all.filter((d) => d.colours.includes(colour)) : all;
   const [open, setOpen] = useState<number | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const current = open === null ? null : designs[open];
@@ -22,6 +29,23 @@ export default function DesignGallery({ designs }: { designs: Design[] }) {
 
   return (
     <>
+      <div role="group" aria-label="Show designs in one colour" className="mb-3 flex flex-wrap gap-2">
+        {[null, ...DESIGN_COLOURS].map((c) => (
+          <button
+            key={c ?? "all"}
+            type="button"
+            aria-pressed={colour === c}
+            onClick={() => setColour(c)}
+            className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold ${colour === c ? "border-foreground bg-foreground text-background" : "border-foreground/20 hover:bg-foreground/5"}`}
+          >
+            {c && <span aria-hidden className="h-4 w-4 rounded-full border border-foreground/25" style={{ backgroundColor: DOTS[c] }} />}
+            {c ?? "All"}
+          </button>
+        ))}
+      </div>
+      <p role="status" className="mb-5 text-sm text-foreground/70">
+        {colour ? `${designs.length} designs with ${colour.toLowerCase()}. Any design can also be made in your own colours.` : `All ${designs.length} designs`}
+      </p>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {designs.map((d, i) => (
           <li key={d.no}>
@@ -90,12 +114,19 @@ export default function DesignGallery({ designs }: { designs: Design[] }) {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-4 py-3">
               <p className="text-xs text-neutral-500">Any colours, names, numbers and logos.<span className="hidden sm:inline"> Use ← → to browse.</span></p>
-              <Link
-                href={`/?design=${current.no}#enquire`}
-                className="w-full rounded-md bg-gold px-5 py-2.5 text-center text-sm font-bold uppercase tracking-wider text-black hover:bg-gold-light sm:w-auto"
-              >
-                Enquire about this design
-              </Link>
+              <div className="flex w-full gap-2 sm:w-auto">
+                <a
+                  href={whatsappHref(quoteMessage(`Design ${current.no} from your catalogue`))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 rounded-md border border-neutral-300 px-5 py-2.5 text-center text-sm font-bold hover:bg-neutral-100"
+                >
+                  WhatsApp
+                </a>
+                <Link href={`/?design=${current.no}#enquire`} className="flex-1 whitespace-nowrap rounded-md bg-gold px-5 py-2.5 text-center text-sm font-bold text-black hover:bg-gold-light">
+                  Get a quote
+                </Link>
+              </div>
             </div>
           </div>
         )}

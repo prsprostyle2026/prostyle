@@ -5,6 +5,7 @@ import "./globals.css";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import PublicOnly from "./components/PublicOnly";
+import VisitCounter from "./components/VisitCounter";
 import WhatsAppButton from "./components/WhatsAppButton";
 import { SITE_URL } from "@/lib/site";
 
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <PublicOnly>
             <Footer />
             <WhatsAppButton />
+            <VisitCounter />
           </PublicOnly>
         </Suspense>
       </body>

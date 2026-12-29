@@ -1,12 +1,14 @@
-import { whatsappHref } from "@/lib/contact";
+"use client";
 
-const MESSAGE = "Hi Prostyle, I'd like a quote for custom sportswear.";
+import { quoteMessage, whatsappHref } from "@/lib/contact";
+import { useWhatsAppTopic } from "./whatsappTopic";
 
-// Floating "Chat on WhatsApp" button, bottom-right on every public page.
+// Floating "Chat on WhatsApp" button, bottom-right on every public page. The message mentions the design or product being looked at.
 export default function WhatsAppButton() {
+  const topic = useWhatsAppTopic();
   return (
     <a
-      href={whatsappHref(MESSAGE)}
+      href={whatsappHref(quoteMessage(topic))}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat with us on WhatsApp"

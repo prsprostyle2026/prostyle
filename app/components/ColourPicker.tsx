@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DESIGN_IMAGE, DESIGNS } from "@/lib/designs";
+import { useTopicWhileVisible } from "./whatsappTopic";
 
 // One catalogue design for each colour. `glow` is the light behind the photo.
 const COLOURS = [
@@ -21,9 +22,11 @@ const COLOURS = [
 export default function ColourPicker() {
   const [i, setI] = useState(0);
   const colour = COLOURS[i];
+  const section = useRef<HTMLElement>(null);
+  useTopicWhileVisible(section, `Design ${colour.no} from your catalogue`);
 
   return (
-    <section aria-labelledby="designs-heading" className="relative overflow-clip bg-neutral-950 text-white">
+    <section ref={section} aria-labelledby="designs-heading" className="relative overflow-clip bg-neutral-950 text-white">
       <div
         aria-hidden
         className="pointer-events-none absolute -right-1/4 top-1/2 aspect-square w-[110%] -translate-y-1/2 rounded-full opacity-50 blur-3xl transition-colors duration-700 [mask-image:radial-gradient(closest-side,black,transparent)] lg:w-[75%]"

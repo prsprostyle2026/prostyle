@@ -4,6 +4,7 @@ import Link from "next/link";
 import SizeChart, { HowToMeasure } from "../components/SizeChart";
 import { ALL_PRODUCTS, CATEGORIES, FABRICS, SCHOOL_FABRICS, type Fabric, type Product, type Shape } from "@/lib/catalog";
 import { CONTACT_PHONES, displayPhone, telHref, whatsappHref } from "@/lib/contact";
+import { productPath } from "@/lib/product-pages";
 
 export const metadata: Metadata = {
   title: "Products: Prostyle Sports Wear",
@@ -152,7 +153,9 @@ function ProductCard({ p, colors }: { p: Product; colors: string[] }) {
       )}
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="text-lg font-bold">{p.name}</h3>
+          <h3 className="text-lg font-bold">
+            <Link href={productPath(p.code)} className="hover:underline">{p.name}</Link>
+          </h3>
           <span className="font-mono text-xs text-foreground/50">{p.code}</span>
         </div>
         <p className="mt-2 text-sm text-foreground/70">{p.description}</p>
@@ -173,6 +176,9 @@ function ProductCard({ p, colors }: { p: Product; colors: string[] }) {
             <dd>{p.options.join(" · ")}</dd>
           </div>
         </dl>
+        <Link href={productPath(p.code)} aria-label={`More about ${p.name}`} className="mt-auto pt-4 text-sm font-bold text-accent-ink hover:underline">
+          More about this product
+        </Link>
       </div>
     </li>
   );

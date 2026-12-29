@@ -2,11 +2,13 @@
 
 import { isValidPhone } from "@/app/bill/phone";
 import { ALL_PRODUCTS } from "@/lib/catalog";
-import { query } from "@/lib/db";
-import { LIMITS, OTHER_PRODUCT } from "@/lib/enquiry-options";
+import { query, withTransaction } from "@/lib/db";
+import { ENQUIRY_FILES_PER_DAY, LIMITS, MAX_ENQUIRY_FILES, OTHER_PRODUCT } from "@/lib/enquiry-options";
+import { AADHAAR_TYPES as FILE_TYPES } from "@/lib/tournament-options";
+import { readUpload, saveUpload, type CheckedFile } from "@/lib/uploads";
 
 export type EnquiryState =
-  | { ok: true; name: string }
+  | { ok: true; name: string; values: Record<string, string>; files: number }
   | { ok: false; error: string; values: Record<string, string> }
   | undefined;
 
@@ -27,7 +29,7 @@ export async function submitEnquiry(_prev: EnquiryState, formData: FormData): Pr
   };
 
   // Hidden "website" field: people never see it, bots fill it in. Pretend it worked.
-  if (String(formData.get("website") ?? "") !== "") return { ok: true, name: values.name };
+  if (String(formData.get("website") ?? "") !== "") return { ok: true, name: values.name, values, files: 0 };
 
   const fail = (error: string): EnquiryState => ({ ok: false, error, values });
   if (!values.name) return fail("Please enter your name.");
@@ -39,15 +41,30 @@ export async function submitEnquiry(_prev: EnquiryState, formData: FormData): Pr
     return fail("Enter the quantity as a whole number, or leave it blank.");
   }
 
+  const files: CheckedFile[] = [];
+  for (const f of formData.getAll("files").slice(0, MAX_ENQUIRY_FILES)) {
+    const checked = await readUpload(f, f instanceof File && f.name ? f.name.slice(0, 60) : "The file", FILE_TYPES);
+    if (checked.kind === "error") return fail(checked.error);
+    if (checked.kind === "file") files.push(checked);
+  }
+
   try {
-    await query(
-      `INSERT INTO enquiries (name, phone, email, organisation, product, quantity, message)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [values.name, values.phone, values.email, values.organisation, values.product, quantity, values.message],
-    );
+    if (files.length) {
+      const { rows } = await query<{ n: number }>("SELECT count(*)::int AS n FROM uploads WHERE kind = 'enquiry_file' AND created_at > now() - interval '1 day'");
+      if (rows[0].n + files.length > ENQUIRY_FILES_PER_DAY) return fail("We can't take files here right now. Remove them and send the enquiry, then share them on WhatsApp.");
+    }
+    await withTransaction(async (db) => {
+      const fileIds: string[] = [];
+      for (const f of files) fileIds.push(await saveUpload(db, "enquiry_file", f));
+      await db.query(
+        `INSERT INTO enquiries (name, phone, email, organisation, product, quantity, message, file_ids)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [values.name, values.phone, values.email, values.organisation, values.product, quantity, values.message, fileIds],
+      );
+    });
   } catch (err) {
     console.error("enquiry save failed", err);
     return fail("Sorry, something went wrong. Please try again, or call us.");
   }
-  return { ok: true, name: values.name };
+  return { ok: true, name: values.name, values, files: files.length };
 }

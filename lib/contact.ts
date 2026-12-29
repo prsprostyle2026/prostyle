@@ -17,6 +17,9 @@ export const FACTORY_ADDRESS = [
 // WhatsApp chat for the floating button: a 10-digit Indian mobile, and a wa.me link that starts the message.
 export const WHATSAPP_PHONE = CONTACT_PHONES[0];
 export const whatsappHref = (text: string) => `https://wa.me/91${WHATSAPP_PHONE}?text=${encodeURIComponent(text)}`;
+// The usual first message, naming a design or product when there is one.
+export const quoteMessage = (what: string | null) =>
+  what ? `Hi Prostyle, I'd like a quote for ${what}.` : "Hi Prostyle, I'd like a quote for custom sportswear.";
 
 // Social media pages, linked from the footer. "#" until the real page addresses are added.
 export const INSTAGRAM_URL = "https://www.instagram.com/prostylesportswear_/";

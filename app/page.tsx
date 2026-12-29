@@ -5,6 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { ALL_PRODUCTS, BUYERS, CATEGORIES, FABRICS, SCHOOL_FABRICS, type Category } from "@/lib/catalog";
 import { CONTACT_EMAIL, CONTACT_PHONES, FACEBOOK_URL, FACTORY_ADDRESS, INSTAGRAM_URL, displayPhone, telHref } from "@/lib/contact";
+import { productPath } from "@/lib/product-pages";
 import { SITE_URL } from "@/lib/site";
 import { DESIGNS } from "@/lib/designs";
 import { DELIVERED_BEFORE_APP, formatDelivered, getDeliveredCount } from "@/lib/delivered";
@@ -34,7 +35,7 @@ const STATS: { value: React.ReactNode; label: string }[] = [
 ];
 
 const WHY = [
-  { icon: "shield", title: "Prints that last", text: "Sublimation dyes the design into the fabric. Unlimited colours that never crack, peel or fade." },
+  { icon: "shield", title: "Prints that last", text: "Sublimation dyes the design into the fabric, so it won't crack or peel, and the colours are made to last." },
   { icon: "building", title: "Made under one roof", text: "Design, printing, cutting and stitching in our own Bengaluru factory, with factory-direct prices." },
   { icon: "users", title: "Every player covered", text: "Names, numbers and sponsor logos at no extra cost, in sizes from kids to 4XL." },
   { icon: "trophy", title: "Fabric for every sport", text: "Dot-knit, honeycomb, mesh, lycra, cotton and more, matched to your game and budget." },
@@ -44,7 +45,7 @@ const STEPS = [
   { title: "Share your idea", text: "Send your logo, colours, reference images, quantity and sizes. Orders start from 5 pieces." },
   { title: "Mock-up & quote", text: "We design a digital mock-up and send a wholesale price." },
   { title: "Approve & confirm", text: "Approve the design and size list, and confirm with an advance by UPI or net banking." },
-  { title: "Print, stitch, deliver", text: "We sublimate, stitch, quality-check and deliver anywhere in India, in as little as a day." },
+  { title: "Print, stitch, deliver", text: "We sublimate, stitch and quality-check, dispatch within 5 days, and deliver anywhere in India." },
 ];
 
 const FAQS = [
@@ -135,7 +136,7 @@ export default function Home() {
             <h1 className="mt-4 text-5xl font-black uppercase italic leading-[0.95] tracking-tight sm:text-7xl lg:text-6xl xl:text-[5.25rem]">
               <span className="block text-balance">Designed by you.</span> <span className="block text-balance text-gold-light">Made by Prostyle.</span>
             </h1>
-            <p className="mt-5 text-xl font-bold sm:text-2xl">Colours that never fade. Kits that never quit.</p>
+            <p className="mt-5 text-xl font-bold sm:text-2xl">Colours that stay bold. Kits that never quit.</p>
             <p className="mt-4 max-w-xl text-lg leading-relaxed text-neutral-300">
               Custom jerseys, t-shirts, polos and school uniforms, designed, printed and stitched in our own factory for
               teams, schools, companies and resellers.
@@ -207,7 +208,7 @@ export default function Home() {
                 {featured.map((p, i) => (
                   <li key={p.code} className={`w-[72vw] shrink-0 snap-start sm:w-auto ${big && i === 0 ? "sm:col-span-2 lg:row-span-2" : ""}`}>
                     <Link
-                      href={`/products#${cat.key}`}
+                      href={productPath(p.code)}
                       className={`group relative block overflow-hidden rounded-2xl bg-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${big && i === 0 ? "aspect-[4/3] sm:aspect-[3/2] lg:aspect-auto lg:h-full" : "aspect-[4/3]"}`}
                     >
                       {p.photo && (
@@ -227,7 +228,12 @@ export default function Home() {
                 ))}
               </ul>
               <p className="mt-4 text-sm text-foreground/70">
-                <span className="font-semibold text-foreground">Also made here:</span> {others.map((p) => p.name).join(", ")}.
+                <span className="font-semibold text-foreground">Also made here:</span> {others.map((p, i) => (
+                  <span key={p.code}>
+                    {i > 0 && ", "}
+                    <Link href={productPath(p.code)} className="underline decoration-foreground/30 underline-offset-2 hover:text-accent-ink">{p.name}</Link>
+                  </span>
+                ))}.
               </p>
             </div>
           );

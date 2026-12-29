@@ -32,7 +32,12 @@ async function EnquiriesContent({ searchParams }: { searchParams: PageProps<"/en
     <>
       <StaffBar user={user} />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
-        <h1 className="text-2xl font-black uppercase italic tracking-tight">Enquiries</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-black uppercase italic tracking-tight">Enquiries</h1>
+          <Link href="/reports/visitors" className="rounded-lg border border-foreground/20 px-4 py-2 text-sm font-semibold hover:bg-foreground/5">
+            Website visitors
+          </Link>
+        </div>
         <p className="mt-1 text-sm text-foreground/60">
           Wholesale enquiries from the website. Call each one back, then record who attended it and the result.
         </p>
@@ -125,6 +130,23 @@ function EnquiryCard({ e }: { e: Enquiry }) {
           </p>
         )}
         {e.message && <p className="whitespace-pre-line rounded-md bg-foreground/3 px-3 py-2">{e.message}</p>}
+        {e.files.length > 0 && (
+          <ul aria-label="Files sent with the enquiry" className="flex flex-wrap gap-2">
+            {e.files.map((f) => (
+              <li key={f.id}>
+                <a href={`/files/${f.id}`} target="_blank" rel="noopener noreferrer" title={f.name} className="flex h-24 min-w-24 items-center justify-center overflow-hidden rounded-md border border-foreground/15 bg-white text-xs font-semibold text-neutral-700 hover:border-accent">
+                  {f.isImage ? (
+                    // Staff-only file, so the image optimizer can't fetch it.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`/files/${f.id}`} alt={f.name} loading="lazy" className="h-full w-auto max-w-48 object-contain" />
+                  ) : (
+                    <span className="max-w-40 truncate px-3">PDF: {f.name}</span>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
         {e.attendedBy && (
           <p className="text-xs text-foreground/60">
             Attended by <span className="font-semibold text-foreground">{e.attendedBy}</span>

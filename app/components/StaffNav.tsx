@@ -6,6 +6,8 @@ import { useState } from "react";
 import type { UserRole } from "@/lib/auth";
 import Logo from "./Logo";
 
+// No room for this one in the row on wide screens: it is also linked from the Enquiries page.
+const VISITORS_HREF = "/reports/visitors";
 const STAFF_LINKS = [
   { href: "/bill", label: "Create bill" },
   { href: "/bills", label: "Bills" },
@@ -16,6 +18,7 @@ const STAFF_LINKS = [
   { href: "/reports/gst", label: "GST report" },
   { href: "/reports/received", label: "Received by" },
   { href: "/reports/signups", label: "Sign-ups" },
+  { href: VISITORS_HREF, label: "Visitors" },
   { href: "/staff", label: "Staff" },
   { href: "/account/password", label: "Change password" },
 ];
@@ -63,7 +66,7 @@ export default function StaffNav({
 
         <nav aria-label="Staff" className="ml-2 hidden xl:block">
           <ul className="flex">
-            {LINKS.filter((l) => l.href !== ACCOUNT_HREF).map((link) => (
+            {LINKS.filter((l) => l.href !== ACCOUNT_HREF && l.href !== VISITORS_HREF).map((link) => (
               <li key={link.href}>
                 <NavLink href={link.href} active={isActive(pathname, link.href)}>
                   {link.label}
@@ -147,7 +150,7 @@ function NavLink({ href, active, children }: { href: string; active: boolean; ch
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`block whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-semibold ${
+      className={`block whitespace-nowrap rounded-md px-1.5 py-1.5 2xl:px-2 text-sm font-semibold ${
         active ? "bg-gold-soft text-gold-dark" : "text-neutral-700 hover:bg-neutral-100 hover:text-black"
       }`}
     >
