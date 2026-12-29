@@ -372,7 +372,7 @@ export async function addTournamentLogin(tournamentId: string, _prev: LoginFormS
     let userId: string;
     let created = false;
     if (existing) {
-      if (existing.role !== "tournament") return { error: `"${username}" is a staff username. Choose a different username.`, username };
+      if (existing.role !== "tournament") return { error: `"${username}" is already used by staff or a designer. Choose a different username.`, username };
       userId = existing.id;
       const dup = await db.query("SELECT 1 FROM tournament_user_access WHERE user_id = $1 AND tournament_id = $2", [userId, tournamentId]);
       if (dup.rows[0]) return { error: `${username} can already see this tournament.`, username };

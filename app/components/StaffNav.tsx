@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import type { UserRole } from "@/lib/auth";
 import Logo from "./Logo";
 
 const STAFF_LINKS = [
@@ -24,6 +25,16 @@ const TOURNAMENT_LINKS = [
   { href: "/my-tournaments", label: "My tournaments" },
   { href: ACCOUNT_HREF, label: "Change password" },
 ];
+// Designers only get their own designs and their password.
+const DESIGNER_LINKS = [
+  { href: "/my-designs", label: "My designs" },
+  { href: ACCOUNT_HREF, label: "Change password" },
+];
+const MENUS: Record<UserRole, { links: { href: string; label: string }[]; home: string; homeLabel: string }> = {
+  staff: { links: STAFF_LINKS, home: "/bills", homeLabel: "Prostyle staff home" },
+  tournament: { links: TOURNAMENT_LINKS, home: "/my-tournaments", homeLabel: "My tournaments" },
+  designer: { links: DESIGNER_LINKS, home: "/my-designs", homeLabel: "My designs" },
+};
 
 // Staff top bar. Wide screens: links in a row. Phones: a ☰ button opens the menu.
 export default function StaffNav({
@@ -33,10 +44,10 @@ export default function StaffNav({
 }: {
   user: string;
   logout: () => Promise<void>;
-  variant?: "staff" | "tournament";
+  variant?: UserRole;
 }) {
   const pathname = usePathname();
-  const LINKS = variant === "tournament" ? TOURNAMENT_LINKS : STAFF_LINKS;
+  const { links: LINKS, home, homeLabel } = MENUS[variant];
   const [open, setOpen] = useState(false);
   const current = LINKS.find((l) => isActive(pathname, l.href));
 
@@ -44,8 +55,8 @@ export default function StaffNav({
     <header className="sticky top-0 z-50 border-b-2 border-gold bg-white text-neutral-900 shadow-sm print:hidden">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-3 px-4 sm:px-6">
         <Logo
-          href={variant === "tournament" ? "/my-tournaments" : "/bills"}
-          label={variant === "tournament" ? "My tournaments" : "Prostyle staff home"} className="h-8 w-auto sm:h-10" />
+          href={home}
+          label={homeLabel} className="h-8 w-auto sm:h-10" />
 
         {/* Phones: show where you are next to the logo */}
         <span className="min-w-0 truncate border-l border-neutral-200 pl-3 text-sm font-semibold text-neutral-600 xl:hidden">{current?.label}</span>

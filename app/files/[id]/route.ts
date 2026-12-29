@@ -1,6 +1,7 @@
 import { isSharedAuctionPhoto } from "@/lib/auction";
 import { getSessionUser } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { designPhotoAccess } from "@/lib/recent-designs";
 import { isUuid } from "@/lib/documents";
 import { canSeeRegistrationFile } from "@/lib/tournament-users";
 import { PUBLIC_UPLOAD_KINDS, type UploadKind } from "@/lib/uploads";
@@ -19,12 +20,15 @@ export async function GET(_req: Request, ctx: RouteContext<"/files/[id]">) {
   const file = rows[0];
   if (!file) return new Response("Not found", { status: 404 });
 
-  const isPublic = PUBLIC_UPLOAD_KINDS.includes(file.kind);
+  // A design's photo is public once staff approve it.
+  const design = file.kind === "delivered_design" ? await designPhotoAccess(id) : null;
+  const isPublic = PUBLIC_UPLOAD_KINDS.includes(file.kind) && (file.kind !== "delivered_design" || design?.approved === true);
   // Same answer for "doesn't exist" and "not allowed", so private file ids can't be probed.
   const shared = file.kind === "player_photo" && (await isSharedAuctionPhoto(id));
   if (!isPublic && !shared) {
     const user = await getSessionUser();
-    const allowed = user?.role === "staff" || (user?.role === "tournament" && (await canSeeRegistrationFile(user.id, id)));
+    const allowed = user?.role === "staff" || (user?.role === "tournament" && (await canSeeRegistrationFile(user.id, id))) ||
+      (user?.role === "designer" && design?.createdBy === user.username);
     if (!allowed) return new Response("Not found", { status: 404 });
   }
 

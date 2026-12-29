@@ -3,10 +3,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import { DESIGNS_ON_HOME, MIN_DESIGNS_TO_SHOW } from "@/lib/recent-design-options";
-import { getAllRecentDesigns } from "@/lib/recent-designs";
+import { getAllRecentDesigns, getDesignerLogins } from "@/lib/recent-designs";
 import StaffBar from "../../components/StaffBar";
 import { PageTitle, btn } from "../../tournaments/ui";
 import DesignCard from "./DesignCard";
+import Designers from "./Designers";
 import UploadForm from "./UploadForm";
 
 export const metadata: Metadata = {
@@ -25,7 +26,10 @@ export default function RecentDesignsPage() {
 
 async function Content() {
   const user = await requireUser();
-  const designs = await getAllRecentDesigns();
+  const [all, designers] = await Promise.all([getAllRecentDesigns(), getDesignerLogins()]);
+  const designs = all.filter((d) => d.status === "approved");
+  const waiting = all.filter((d) => d.status === "pending");
+  const rejected = all.filter((d) => d.status === "rejected");
   const shown = designs.filter((d) => d.shown);
   const live = shown.length >= MIN_DESIGNS_TO_SHOW;
   const onHome = new Set(live ? shown.slice(0, DESIGNS_ON_HOME).map((d) => d.id) : []);
@@ -44,7 +48,19 @@ async function Content() {
             ? `The section is on the home page, showing ${onHome.size} designs.`
             : `The section isn't on the home page yet. Add ${missing} more ${missing === 1 ? "design" : "designs"}: it needs at least ${MIN_DESIGNS_TO_SHOW}.`}
         </p>
+        {waiting.length > 0 && (
+          <section aria-label="Waiting for approval" className="mt-6 rounded-2xl border-2 border-gold p-5">
+            <h2 className="text-lg font-bold">Waiting for approval ({waiting.length})</h2>
+            <p className="mt-1 text-sm text-foreground/60">Added by designers. Nobody else can see these until you approve them. You can correct the name or date first.</p>
+            <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {waiting.map((d) => (
+                <DesignCard key={`${d.id}|${d.title}|${d.deliveredOn}`} d={d} />
+              ))}
+            </ul>
+          </section>
+        )}
         <UploadForm today={today} />
+        <Designers designers={designers} />
         <h2 className="mt-10 text-lg font-bold">All designs ({designs.length})</h2>
         {designs.length === 0 ? (
           <p className="mt-3 rounded-xl border border-foreground/10 px-4 py-12 text-center text-sm text-foreground/60">No designs yet. Add the first photos above.</p>
@@ -54,6 +70,16 @@ async function Content() {
               <DesignCard key={`${d.id}|${d.title}|${d.deliveredOn}`} d={d} onHome={onHome.has(d.id)} />
             ))}
           </ul>
+        )}
+        {rejected.length > 0 && (
+          <details className="mt-10">
+            <summary className="cursor-pointer text-lg font-bold">Not approved ({rejected.length})</summary>
+            <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {rejected.map((d) => (
+                <DesignCard key={`${d.id}|${d.title}|${d.deliveredOn}`} d={d} />
+              ))}
+            </ul>
+          </details>
         )}
       </main>
     </>

@@ -13,7 +13,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm rounded-2xl border border-foreground/10 bg-background p-8 shadow-xl">
         <FullLogo className="mx-auto mb-6 w-48" />
         <h1 className="text-2xl font-black uppercase italic tracking-tight">Sign in</h1>
-        <p className="mt-1 text-sm text-foreground/60">For Prostyle staff and tournament organisers.</p>
+        <p className="mt-1 text-sm text-foreground/60">For Prostyle staff, designers and tournament organisers.</p>
         <LoginForm />
       </div>
     </main>

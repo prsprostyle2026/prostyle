@@ -70,7 +70,7 @@ async function run() {
       if (!rows.length) return console.log("No staff users yet. Add one with: npm run staff -- add <username>");
       for (const u of rows) {
         console.log(
-          `${u.username.padEnd(20)} ${u.active ? "active  " : "disabled"}  ${u.role === "tournament" ? "tournament" : u.is_root ? "root " : "staff"}  added ${u.created_at.toISOString().slice(0, 10)}`,
+          `${u.username.padEnd(20)} ${u.active ? "active  " : "disabled"}  ${u.role !== "staff" ? u.role : u.is_root ? "root " : "staff"}  added ${u.created_at.toISOString().slice(0, 10)}`,
         );
       }
       return;

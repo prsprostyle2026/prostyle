@@ -23,6 +23,7 @@ export const config = {
     "/staff/:path*",
     "/account/:path*",
     "/my-tournaments/:path*",
+    "/my-designs/:path*",
     "/auction/:path*",
   ],
 };

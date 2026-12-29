@@ -29,7 +29,7 @@ export async function addStaffUser(_prev: AddStaffState, formData: FormData): Pr
     "INSERT INTO staff_users (username, password_hash) VALUES ($1, $2) ON CONFLICT (username) DO NOTHING",
     [username, await hashPassword(password)],
   );
-  if (!rowCount) return { error: `The username "${username}" is already taken (by staff or a tournament login).`, username };
+  if (!rowCount) return { error: `The username "${username}" is already taken (by staff, a designer or a tournament login).`, username };
 
   refresh();
   return { success: `Added ${username}. They can sign in now.` };

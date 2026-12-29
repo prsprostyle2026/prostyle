@@ -9,7 +9,7 @@ import { addDesign } from "./actions";
 const inputCls = "w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm shadow-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30";
 
 // Adds one or many photos. They are sent one at a time, so a problem with one doesn't lose the others.
-export default function UploadForm({ today }: { today: string }) {
+export default function UploadForm({ today, needsApproval = false }: { today: string; needsApproval?: boolean }) {
   const form = useRef<HTMLFormElement>(null);
   const [progress, setProgress] = useState("");
   const [done, setDone] = useState("");
@@ -38,7 +38,7 @@ export default function UploadForm({ today }: { today: string }) {
     setProgress("");
     setErrors(failed);
     if (added) {
-      setDone(`${added} ${added === 1 ? "design" : "designs"} added.`);
+      setDone(`${added} ${added === 1 ? "design" : "designs"} ${needsApproval ? "sent for approval" : "added"}.`);
       form.current?.reset();
     }
   }
@@ -68,7 +68,7 @@ export default function UploadForm({ today }: { today: string }) {
         </label>
       </div>
       <p className="text-xs text-foreground/60">
-        JPG, PNG or WebP. Photos are made smaller automatically. Everyone can see them on the website, so check that customers are happy with any names or faces in them.
+        JPG, PNG or WebP. Photos are made smaller automatically. {needsApproval ? "Once staff approve them, everyone" : "Everyone"} can see them on the website, so check that customers are happy with any names or faces in them.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={progress !== ""} className="rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-accent-foreground hover:bg-accent-hover disabled:opacity-60">

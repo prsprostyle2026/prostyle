@@ -43,6 +43,6 @@ Built with Next.js and PostgreSQL.
 | Phone numbers, email, factory address, WhatsApp number, Instagram and Facebook links | `lib/contact.ts` |
 | Products, fabrics and product photos | `lib/catalog.ts`; photos go in `public/products/` |
 | Design catalogue images | `public/designs/` and `lib/designs.ts` |
-| "Recently delivered" photos on the home page | In the staff app: **Designs**. Shows once there are at least 5 |
+| "Recently delivered" photos on the home page | In the staff app: **Designs**. Shows once there are at least 5. Designer logins (made there) can add photos, which show once staff approve them |
 | Home page text, FAQ and the "10,000+ delivered" figure | `app/page.tsx` |
 | Header and footer links | `app/components/Header.tsx` and `app/components/Footer.tsx` |

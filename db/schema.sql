@@ -513,3 +513,13 @@ ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_confirm     boolean NOT
 ALTER TABLE auction_teams ADD COLUMN IF NOT EXISTS purse int CHECK (purse > 0);
 -- Most players one team can have from a category.
 ALTER TABLE auction_categories ADD COLUMN IF NOT EXISTS max_per_team int CHECK (max_per_team BETWEEN 1 AND 40);
+
+-- Designer logins: staff create them at /manage/designs. They only see /my-designs, where they add photos
+-- that wait for staff to approve before anyone else sees them. Photos staff add are approved straight away.
+ALTER TABLE staff_users DROP CONSTRAINT IF EXISTS staff_users_role_check;
+ALTER TABLE staff_users ADD CONSTRAINT staff_users_role_check CHECK (role IN ('staff', 'tournament', 'designer'));
+ALTER TABLE recent_designs ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'approved' CHECK (status IN ('pending', 'approved', 'rejected'));
+ALTER TABLE recent_designs ADD COLUMN IF NOT EXISTS review_note text NOT NULL DEFAULT '';  -- why it was rejected, shown to the designer
+ALTER TABLE recent_designs ADD COLUMN IF NOT EXISTS reviewed_by text;
+ALTER TABLE recent_designs ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+CREATE INDEX IF NOT EXISTS recent_designs_image_idx ON recent_designs (image_id);
