@@ -3,7 +3,7 @@ import type { PoolClient } from "./db";
 
 export type AuditEntry = {
   customerId: string | null;
-  entity: "customer" | "bill" | "payment" | "enquiry" | "tournament" | "registration";
+  entity: "customer" | "bill" | "payment" | "enquiry" | "tournament" | "registration" | "design";
   entityId: string;
   action: "created" | "updated" | "deleted" | "voided" | "converted";
   summary: string;

@@ -7,9 +7,11 @@ import { CONTACT_EMAIL, CONTACT_PHONES, FACEBOOK_URL, FACTORY_ADDRESS, INSTAGRAM
 import { SITE_URL } from "@/lib/site";
 import { DESIGN_IMAGE, DESIGNS } from "@/lib/designs";
 import { DELIVERED_BEFORE_APP, formatDelivered, getDeliveredCount } from "@/lib/delivered";
+import { getHomeDesigns, toPublicDesign } from "@/lib/recent-designs";
 import { getTournaments } from "@/lib/tournaments";
 import ContactDetails from "./components/ContactDetails";
 import EnquiryForm from "./components/EnquiryForm";
+import RecentDesigns from "./components/RecentDesigns";
 import TournamentCard from "./tournaments/TournamentCard";
 import { Icon } from "./tournaments/ui";
 
@@ -175,6 +177,10 @@ export default function Home() {
           ))}
         </dl>
       </section>
+
+      <Suspense fallback={null}>
+        <RecentlyDelivered />
+      </Suspense>
 
       {/* What we make */}
       <section aria-labelledby="make-heading" className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
@@ -373,7 +379,6 @@ export default function Home() {
   );
 }
 
-// Up to three tournaments still to come; nothing when none are announced (the button above still links to all).
 // The live delivered figure. Streams in; until then (or if the database is down) shows the base figure.
 function Delivered() {
   return (
@@ -387,6 +392,33 @@ async function DeliveredCount() {
   return formatDelivered(await getDeliveredCount());
 }
 
+// Photos staff add at /manage/designs. Left out until there are enough of them.
+async function RecentlyDelivered() {
+  const designs = await getHomeDesigns();
+  if (designs.length === 0) return null;
+  return (
+    <section id="recent" aria-labelledby="recent-heading" className="scroll-mt-32 border-b border-foreground/10">
+      <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
+        <div className="flex items-start justify-between gap-4">
+          <SectionHeading id="recent-heading" kicker="Fresh from the factory" title="Recently delivered">
+            Real orders we have just designed, printed and stitched for our customers.
+          </SectionHeading>
+          <Link
+            href="/delivered"
+            aria-label="See all deliveries"
+            className="mt-6 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold hover:bg-foreground/5"
+          >
+            <span className="hidden sm:inline">See all</span>
+            <span aria-hidden="true" className="text-lg leading-none">&gt;</span>
+          </Link>
+        </div>
+        <RecentDesigns row items={designs.map(toPublicDesign)} />
+      </div>
+    </section>
+  );
+}
+
+// Up to three tournaments still to come; nothing when none are announced (the button above still links to all).
 async function UpcomingTournaments() {
   const upcoming = (await getTournaments()).filter((t) => !t.finished).slice(0, 3);
   if (upcoming.length === 0) return null;

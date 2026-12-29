@@ -11,6 +11,7 @@ const STAFF_LINKS = [
   { href: "/customers", label: "Customers" },
   { href: "/enquiries", label: "Enquiries" },
   { href: "/manage/tournaments", label: "Tournaments" },
+  { href: "/manage/designs", label: "Designs" },
   { href: "/reports/gst", label: "GST report" },
   { href: "/reports/received", label: "Received by" },
   { href: "/reports/signups", label: "Sign-ups" },
@@ -50,7 +51,7 @@ export default function StaffNav({
         <span className="min-w-0 truncate border-l border-neutral-200 pl-3 text-sm font-semibold text-neutral-600 xl:hidden">{current?.label}</span>
 
         <nav aria-label="Staff" className="ml-2 hidden xl:block">
-          <ul className="flex gap-1">
+          <ul className="flex">
             {LINKS.filter((l) => l.href !== ACCOUNT_HREF).map((link) => (
               <li key={link.href}>
                 <NavLink href={link.href} active={isActive(pathname, link.href)}>
@@ -69,8 +70,7 @@ export default function StaffNav({
             aria-current={isActive(pathname, ACCOUNT_HREF) ? "page" : undefined}
             className={`whitespace-nowrap rounded-md px-2 py-1 text-neutral-500 hover:bg-neutral-100 ${isActive(pathname, ACCOUNT_HREF) ? "bg-gold-soft" : ""}`}
           >
-            <span className="hidden 2xl:inline">Signed in as </span>
-            <span className="font-semibold text-neutral-900">{user}</span>
+            <span className="block max-w-28 truncate font-semibold text-neutral-900">{user}</span>
           </Link>
           <form action={logout}>
             <button type="submit" className="whitespace-nowrap rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-semibold hover:bg-neutral-100">
@@ -136,7 +136,7 @@ function NavLink({ href, active, children }: { href: string; active: boolean; ch
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`block whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-semibold ${
+      className={`block whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-semibold ${
         active ? "bg-gold-soft text-gold-dark" : "text-neutral-700 hover:bg-neutral-100 hover:text-black"
       }`}
     >

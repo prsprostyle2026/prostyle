@@ -426,7 +426,7 @@ ALTER TABLE tournaments ALTER COLUMN starts_on DROP NOT NULL;
 -- list here would reject files already stored. Team logos are public, like tournament banners.
 ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_kind_check;
 ALTER TABLE uploads ADD CONSTRAINT uploads_kind_check
-  CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card', 'team_logo', 'sponsor_logo'));
+  CHECK (kind IN ('tournament_banner', 'upi_qr', 'aadhaar', 'player_photo', 'payment_proof', 'company_id_card', 'team_logo', 'sponsor_logo', 'delivered_design'));
 ALTER TABLE auction_teams ADD COLUMN IF NOT EXISTS logo_id uuid REFERENCES uploads(id);
 
 -- Registration number for players of open (auction) tournaments: 1, 2, 3... per tournament, in the
@@ -484,3 +484,18 @@ CREATE INDEX IF NOT EXISTS tournament_registrations_photo_idx ON tournament_regi
 
 -- Public list of the confirmed players (/players/<id>), for owners to study before the auction. Off until switched on.
 ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_player_list boolean NOT NULL DEFAULT false;
+
+-- Photos of recently completed work, added by staff at /manage/designs. The home page shows the latest
+-- ones once there are enough (see lib/recent-designs.ts). Photos are compressed before they are stored.
+CREATE TABLE IF NOT EXISTS recent_designs (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  image_id     uuid NOT NULL REFERENCES uploads(id),
+  width        int  NOT NULL,
+  height       int  NOT NULL,
+  title        text NOT NULL DEFAULT '',
+  delivered_on date NOT NULL,
+  shown        boolean NOT NULL DEFAULT true,
+  created_by   text NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS recent_designs_latest_idx ON recent_designs (delivered_on DESC, created_at DESC);
