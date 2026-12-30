@@ -36,6 +36,7 @@ export default function SharePanel({ s, bidPaths, siteUrl }: { s: AuctionState; 
     openWhatsApp(phone, `${text}\n${base}${path}`);
   };
   const live = `/live/${s.tournamentId}`;
+  const overlay = `${live}/overlay`;
   const list = `/players/${s.tournamentId}`;
 
   return (
@@ -63,6 +64,27 @@ export default function SharePanel({ s, bidPaths, siteUrl }: { s: AuctionState; 
             <button type="button" onClick={() => whatsapp("", `Follow the ${s.tournamentName} player auction live:`, live)} className={plain}>Share on WhatsApp</button>
             <a href={live} target="_blank" rel="noopener" className={plain}>Open ↗</a>
           </div>
+        )}
+      </section>
+
+      <section aria-label="YouTube live overlay" className="space-y-2 pl-7">
+        <p className="text-sm font-bold">YouTube live overlay</p>
+        <p className="max-w-3xl text-xs text-foreground/60">
+          The player, bid, clock and team purses as see-through graphics over your camera, for OBS Studio and other streaming software that can add a web page.
+          {!s.publicLive && " Switch on the public live page above to use it."}
+        </p>
+        {s.publicLive && (
+          <>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => copy(overlay)} className={plain}>Copy overlay link</button>
+              <a href={overlay} target="_blank" rel="noopener" className={plain}>Open ↗</a>
+            </div>
+            <ol className="max-w-3xl list-decimal space-y-0.5 pl-4 text-xs text-foreground/60">
+              <li>In OBS, add a Browser source above your camera and paste the link.</li>
+              <li>Set its width to 1920 and height to 1080, or the size of your video. The graphics fit themselves to it.</li>
+              <li>Keep the public live page on until the stream ends. Break, Top buys and All squads show here too.</li>
+            </ol>
+          </>
         )}
       </section>
 

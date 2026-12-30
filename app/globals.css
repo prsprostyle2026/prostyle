@@ -106,6 +106,26 @@ body {
   }
 }
 
+/* Stream overlay: a new player slides up, a new bid pops. */
+.overlay-in {
+  animation: overlay-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.overlay-pop {
+  transform-origin: left center;
+  animation: overlay-pop 0.35s ease-out;
+}
+@keyframes overlay-in {
+  from {
+    translate: 0 3rem;
+    opacity: 0;
+  }
+}
+@keyframes overlay-pop {
+  from {
+    scale: 1.12;
+  }
+}
+
 /* Home page: the slanted photos slide into place. */
 @media (prefers-reduced-motion: no-preference) {
   .hero-panel {

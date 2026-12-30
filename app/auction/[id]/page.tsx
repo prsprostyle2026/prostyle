@@ -101,7 +101,7 @@ async function Content({ params }: { params: PageProps<"/auction/[id]">["params"
             )}
             <details className="mt-3 rounded-2xl border border-foreground/10 shadow-sm">
               <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold">
-                Sharing: player list ({s.playerList ? "on" : "off"}), public live page ({s.publicLive ? "on" : "off"}), owners&apos; phones ({s.ownerBids ? "on" : "off"}), sponsor logo
+                Sharing: player list ({s.playerList ? "on" : "off"}), public live page and YouTube overlay ({s.publicLive ? "on" : "off"}), owners&apos; phones ({s.ownerBids ? "on" : "off"}), sponsor logo
               </summary>
               <div className="border-t border-foreground/10 p-4 sm:p-5">
                 <SharePanel s={s} bidPaths={bidPaths} siteUrl={SITE_URL} />
