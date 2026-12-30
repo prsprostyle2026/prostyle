@@ -3,7 +3,7 @@
 import { Fragment, startTransition, useActionState, useState, useTransition } from "react";
 import { shrinkFormImages } from "@/app/components/shrinkImage";
 import type { AuctionPlayer, AuctionSettings, AuctionTeam } from "@/lib/auction";
-import { AUCTION_LIMITS, IMAGE_TYPES, PLAYER_ROLES, PLAYER_ROLE_PLURALS, points } from "@/lib/tournament-options";
+import { AUCTION_LIMITS, IMAGE_TYPES, LIMITS, NEW_PLAYER, PLAYER_ROLES, PLAYER_ROLE_PLURALS, points } from "@/lib/tournament-options";
 import { MAX_STEPS, RETAINED_LABELS } from "@/lib/auction-rules";
 import { deleteAuctionTeam, saveAuctionSettings, saveAuctionTeam } from "../actions";
 import { safely } from "./safely";
@@ -170,13 +170,15 @@ function TeamForm({ tournamentId, team, players, currentId, purse, onDone }: { t
   const [formKey, setFormKey] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
   const [name, setName] = useState(team?.name ?? "");
+  const [newIcon, setNewIcon] = useState(false); // the icon player hasn't registered
   const [state, action, saving] = useActionState(async (prev: Awaited<ReturnType<typeof saveAuctionTeam>>, fd: FormData): ReturnType<typeof saveAuctionTeam> => {
-    const r = await safely(async () => saveAuctionTeam(tournamentId, team?.id ?? null, prev, await shrinkFormImages(fd, ["logo"], 600)), 60);
+    const r = await safely(async () => saveAuctionTeam(tournamentId, team?.id ?? null, prev, await shrinkFormImages(await shrinkFormImages(fd, ["logo"], 600), ["iconPhoto"])), 60);
     if (r && "saved" in r && r.saved) {
       onDone?.();
       setFormKey((k) => k + 1);
       setPreview(null);
       setName("");
+      setNewIcon(false);
     }
     return r;
   }, undefined);
@@ -241,14 +243,22 @@ function TeamForm({ tournamentId, team, players, currentId, purse, onDone }: { t
       <fieldset className="space-y-2">
         <legend className="text-xs font-semibold text-foreground/70">Captain and icon player (optional)</legend>
         <p className="text-[11px] text-foreground/60">
-          They join the team without bidding. The price comes out of the purse; use 0 if they cost nothing. The list has confirmed players who aren&apos;t in a team yet.
+          They join the team without bidding. The price comes out of the purse; use 0 if they cost nothing. The list has confirmed players who aren&apos;t in a team yet. An icon player
+          who hasn&apos;t registered can be added with just a name, photo and player type.
           {team && " To change one already added, use Edit under Squads."}
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {(["captain", "icon"] as const).map((as) => (
             <div key={as} className="flex gap-2">
-              <select name={`${as}Id`} defaultValue="" aria-label={RETAINED_LABELS[as]} className={`${inputCls} min-w-0 flex-1`}>
+              <select
+                name={`${as}Id`}
+                defaultValue=""
+                onChange={as === "icon" ? (e) => setNewIcon(e.target.value === NEW_PLAYER) : undefined}
+                aria-label={RETAINED_LABELS[as]}
+                className={`${inputCls} min-w-0 flex-1`}
+              >
                 <option value="">{team ? `Add ${as === "icon" ? "an icon player" : "a captain"}` : `No ${RETAINED_LABELS[as].toLowerCase()}`}</option>
+                {as === "icon" && <option value={NEW_PLAYER}>+ Add unregistered player</option>}
                 {free.map((p) => (
                   <option key={p.id} value={p.id}>{p.regNo !== null ? `#${p.regNo} ` : ""}{p.name} ({p.role})</option>
                 ))}
@@ -257,6 +267,7 @@ function TeamForm({ tournamentId, team, players, currentId, purse, onDone }: { t
             </div>
           ))}
         </div>
+        {newIcon && <NewIconFields />}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={saving} className={btnCls}>{saving ? "Saving…" : team ? "Save team" : "+ Add team"}</button>
@@ -274,6 +285,42 @@ function TeamForm({ tournamentId, team, players, currentId, purse, onDone }: { t
       </div>
       {state?.error && <p role="alert" className="text-sm font-medium text-danger">{state.error}</p>}
     </form>
+  );
+}
+
+// An icon player who hasn't registered. Their price is the one next to the list above.
+function NewIconFields() {
+  const [photo, setPhoto] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-end gap-3 rounded-lg bg-foreground/[0.03] p-3">
+      {/* eslint-disable-next-line @next/next/no-img-element -- preview of a file on this device */}
+      {photo && <img src={photo} alt="Chosen photo" className="h-16 w-16 rounded-lg object-cover" />}
+      <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-3">
+        <Field label="Icon player's name">
+          <input name="iconName" required minLength={2} maxLength={LIMITS.playerName} className={inputCls} />
+        </Field>
+        <Field label="Player type">
+          <select name="iconRole" required defaultValue="" className={inputCls}>
+            <option value="">Choose</option>
+            {PLAYER_ROLES.map((r) => <option key={r}>{r}</option>)}
+          </select>
+        </Field>
+        <Field label="Photo">
+          <input
+            name="iconPhoto"
+            type="file"
+            required
+            accept={IMAGE_TYPES.join(",")}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (photo) URL.revokeObjectURL(photo);
+              setPhoto(f ? URL.createObjectURL(f) : null);
+            }}
+            className={inputCls}
+          />
+        </Field>
+      </div>
+    </div>
   );
 }
 

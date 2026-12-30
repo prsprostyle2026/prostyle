@@ -45,6 +45,8 @@ async function Content({ params, searchParams }: {
   const count = (s: Registration["status"]) => regs.filter((r) => r.status === s).length;
   const teamCount = (s: Registration["status"]) => teams.filter((tm) => tm.status === s).length;
   const confirmed = count("confirmed");
+  // Icon players added at the auction without registering (no Aadhaar card) paid no entry fee.
+  const paidPlayers = regs.filter((r) => r.status === "confirmed" && r.aadhaarUrl).length;
   const role = (PLAYER_ROLES as readonly string[]).includes(String(sp.role)) ? String(sp.role) : null;
   const shown = role ? regs.filter((r) => r.playerRole === role) : regs;
   // Auction pool counts: every registration that isn't rejected.
@@ -96,7 +98,7 @@ async function Content({ params, searchParams }: {
             { label: "Awaiting check", value: count("pending"), strong: count("pending") > 0 },
             { label: "Confirmed players", value: confirmed },
             { label: "Rejected", value: count("rejected") },
-            { label: "Fees confirmed", value: rupees(confirmed * t.entryFee) },
+            { label: "Fees confirmed", value: rupees(paidPlayers * t.entryFee) },
           ]}
         />
 

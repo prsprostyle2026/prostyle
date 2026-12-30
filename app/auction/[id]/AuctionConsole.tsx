@@ -133,8 +133,8 @@ function Block({ s, current, pending, run, offset }: { s: AuctionState; current:
             </p>
             <h2 className="mt-3 text-3xl font-black uppercase italic leading-none tracking-tight sm:text-4xl">{current.name}</h2>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              <Stat label="Batting">{current.batting}</Stat>
-              <Stat label="Bowling">{current.bowling}</Stat>
+              {current.batting && <Stat label="Batting">{current.batting}</Stat>}
+              {current.bowling && <Stat label="Bowling">{current.bowling}</Stat>}
               {current.city && <Stat label="City">{current.city}</Stat>}
               {current.previousTeam && <Stat label="Team">{current.previousTeam}</Stat>}
             </dl>

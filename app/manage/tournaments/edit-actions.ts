@@ -32,7 +32,7 @@ const PLAYER_MAX: Record<PlayerField, number> = {
 };
 
 type PlayerRow = Record<PlayerField, string> & {
-  teamId: string | null; isCaptain: boolean; aadhaarId: string; photoId: string; paymentProofId: string | null; companyIdCardId: string | null;
+  teamId: string | null; isCaptain: boolean; aadhaarId: string | null; photoId: string; paymentProofId: string | null; companyIdCardId: string | null;
 };
 
 export async function updateRegistration(registrationId: string, _prev: EditState, formData: FormData): Promise<EditState> {
@@ -70,8 +70,11 @@ export async function updateRegistration(registrationId: string, _prev: EditStat
     const changed = (k: PlayerField) => v[k] !== before[k];
 
     if (v.playerName.length < 2) return "Enter the player's name.";
-    if (!isValidPhone(v.phone)) return "Enter a valid 10-digit mobile number.";
-    v.phone = phoneKey(v.phone);
+    // Icon players added at the auction without registering have no mobile number, and can stay that way.
+    if (v.phone || before.phone) {
+      if (!isValidPhone(v.phone)) return "Enter a valid 10-digit mobile number.";
+      v.phone = phoneKey(v.phone);
+    }
     if (changed("email") && v.email && !EMAIL_RE.test(v.email)) return "Enter a valid email address, or leave it blank.";
     if (changed("paymentRef") && v.paymentRef && !PAYMENT_REF_RE.test(v.paymentRef)) {
       return "The UPI transaction ID (UTR) should be 6 or more letters and numbers, or leave it blank.";

@@ -73,7 +73,7 @@ export type Registration = {
   playerName: string;
   phone: string;
   email: string;
-  aadhaarUrl: string;
+  aadhaarUrl: string | null; // null for icon players added at the auction without registering
   aadhaarIsPdf: boolean;
   photoUrl: string;
   paymentRef: string;
@@ -109,11 +109,11 @@ export async function getRegistrations(tournamentId: string): Promise<Registrati
   if (!isUuid(tournamentId)) return [];
   const { rows } = await query<
     Omit<Registration, "aadhaarUrl" | "photoUrl" | "paymentProofUrl" | "companyIdCardUrl"> & {
-      aadhaarId: string; photoId: string; paymentProofId: string | null; companyIdCardId: string | null;
+      aadhaarId: string | null; photoId: string; paymentProofId: string | null; companyIdCardId: string | null;
     }
   >(
     `SELECT r.id, r.reg_no AS "regNo", r.player_name AS "playerName", r.phone, r.email, r.aadhaar_id AS "aadhaarId",
-            a.content_type = 'application/pdf' AS "aadhaarIsPdf", r.photo_id AS "photoId",
+            coalesce(a.content_type = 'application/pdf', false) AS "aadhaarIsPdf", r.photo_id AS "photoId",
             r.payment_ref AS "paymentRef", r.payment_proof_id AS "paymentProofId",
             coalesce(pp.content_type = 'application/pdf', false) AS "paymentProofIsPdf", r.status, r.status_note AS "statusNote",
             r.player_role AS "playerRole", r.batting_style AS "battingStyle", r.bowling_style AS "bowlingStyle",
@@ -127,7 +127,7 @@ export async function getRegistrations(tournamentId: string): Promise<Registrati
             ${IST("r.created_at")} AS "createdAt", r.updated_by AS "updatedBy", ${IST("r.updated_at")} AS "updatedAt"
      FROM tournament_registrations r
      JOIN tournaments t ON t.id = r.tournament_id
-     JOIN uploads a ON a.id = r.aadhaar_id
+     LEFT JOIN uploads a ON a.id = r.aadhaar_id
      LEFT JOIN uploads pp ON pp.id = r.payment_proof_id
      LEFT JOIN uploads ic ON ic.id = r.company_id_card_id
      LEFT JOIN tournament_teams tm ON tm.id = r.team_id
@@ -137,7 +137,7 @@ export async function getRegistrations(tournamentId: string): Promise<Registrati
   );
   return rows.map(({ aadhaarId, photoId, paymentProofId, companyIdCardId, ...r }) => ({
     ...r,
-    aadhaarUrl: `/files/${aadhaarId}`,
+    aadhaarUrl: aadhaarId ? `/files/${aadhaarId}` : null,
     photoUrl: `/files/${photoId}`,
     paymentProofUrl: paymentProofId ? `/files/${paymentProofId}` : null,
     companyIdCardUrl: companyIdCardId ? `/files/${companyIdCardId}` : null,

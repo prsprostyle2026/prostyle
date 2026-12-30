@@ -308,7 +308,7 @@ export async function deleteTournament(id: string, confirmName = ""): Promise<{ 
     if (!t) return "This tournament no longer exists.";
     const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
     if (t.regs > 0 && norm(confirmName) !== norm(t.name)) return "Type the tournament name exactly to confirm.";
-    const regs = await db.query<{ aadhaar_id: string; photo_id: string; payment_proof_id: string | null; company_id_card_id: string | null }>(
+    const regs = await db.query<{ aadhaar_id: string | null; photo_id: string; payment_proof_id: string | null; company_id_card_id: string | null }>(
       "DELETE FROM tournament_registrations WHERE tournament_id = $1 RETURNING aadhaar_id, photo_id, payment_proof_id, company_id_card_id",
       [id],
     );

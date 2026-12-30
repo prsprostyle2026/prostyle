@@ -23,8 +23,8 @@ export function EditRegistration({ r, paid, jersey }: { r: Registration; paid: b
       <Field label="Player name" required>
         <input name="playerName" required minLength={2} maxLength={LIMITS.playerName} defaultValue={r.playerName} className={inputCls} />
       </Field>
-      <Field label="Mobile number" required>
-        <input name="phone" type="tel" required maxLength={20} defaultValue={r.phone} className={inputCls} />
+      <Field label="Mobile number" required={!!r.phone}>
+        <input name="phone" type="tel" required={!!r.phone} maxLength={20} defaultValue={r.phone} className={inputCls} />
       </Field>
       {inTeam ? (
         <Field label="Employee ID" required={!!r.employeeId}>

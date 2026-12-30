@@ -183,8 +183,8 @@ function OnTheBlock({ p, s, leader, offset }: { p: AuctionPlayer; s: AuctionStat
         </div>
         <h1 className="mt-4 break-words text-4xl font-black sm:mt-5 sm:text-6xl uppercase italic leading-[0.95] tracking-tight lg:text-[min(6rem,11vh)]">{p.name}</h1>
         <dl className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-          <Stat label="Batting">{p.batting}</Stat>
-          <Stat label="Bowling">{p.bowling}</Stat>
+          {p.batting && <Stat label="Batting">{p.batting}</Stat>}
+          {p.bowling && <Stat label="Bowling">{p.bowling}</Stat>}
           {p.city && <Stat label="City">{p.city}</Stat>}
           {p.previousTeam && <Stat label="Played for">{p.previousTeam}</Stat>}
         </dl>

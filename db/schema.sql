@@ -304,7 +304,7 @@ CREATE TABLE IF NOT EXISTS tournament_registrations (
   player_name    text NOT NULL,
   phone          text NOT NULL,
   email          text NOT NULL,
-  aadhaar_id     uuid NOT NULL REFERENCES uploads(id),
+  aadhaar_id     uuid REFERENCES uploads(id),
   photo_id       uuid NOT NULL REFERENCES uploads(id),
   payment_ref    text NOT NULL DEFAULT '',       -- UPI transaction / UTR number the player paid with
   status         text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected')),
@@ -314,8 +314,11 @@ CREATE TABLE IF NOT EXISTS tournament_registrations (
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS tournament_registrations_tournament_idx ON tournament_registrations (tournament_id, created_at DESC);
--- One registration per mobile number per tournament.
-CREATE UNIQUE INDEX IF NOT EXISTS tournament_registrations_phone_idx ON tournament_registrations (tournament_id, phone);
+-- One registration per mobile number per tournament. Icon players added at the auction without registering
+-- have no mobile number ('') and no Aadhaar card.
+DROP INDEX IF EXISTS tournament_registrations_phone_idx;
+CREATE UNIQUE INDEX IF NOT EXISTS tournament_registrations_mobile_idx ON tournament_registrations (tournament_id, phone) WHERE phone <> '';
+ALTER TABLE tournament_registrations ALTER COLUMN aadhaar_id DROP NOT NULL;
 -- Cricket profile collected at registration, used for the player auction.
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS player_role    text NOT NULL DEFAULT '';
 ALTER TABLE tournament_registrations ADD COLUMN IF NOT EXISTS batting_style  text NOT NULL DEFAULT '';

@@ -90,6 +90,7 @@ export const TEAM_FILE_FIELDS = ["aadhaar", "idCard", "photo"] as const;
 // ---- Player auctions (open tournaments). Purses and bids are in points. ----
 export const points = (n: number) => `${n.toLocaleString("en-IN")} pts`;
 export const AUCTION_LIMITS = { teamName: 60, ownerName: 100, maxPoints: 10_000_000, maxTeams: 30 };
+export const NEW_PLAYER = "new"; // chosen instead of a player's id to add someone who hasn't registered
 
 // ---- Start: an exact date, or a week of a month when the date isn't fixed yet ----
 export const START_WEEKS = [1, 2, 3, 4] as const;

@@ -8,8 +8,8 @@ import { BREAK_TEXT_MAX, RESET_WORD, categoryLimit, MAX_CATEGORIES, MAX_STEPS, R
 import { writeAudit } from "@/lib/audit";
 import { withTransaction, type PoolClient } from "@/lib/db";
 import { isUuid } from "@/lib/documents";
-import { AUCTION_LIMITS, IMAGE_TYPES, PLAYER_ROLES, points } from "@/lib/tournament-options";
-import { readUpload, saveUpload } from "@/lib/uploads";
+import { AUCTION_LIMITS, IMAGE_TYPES, LIMITS, NEW_PLAYER, PLAYER_ROLES, points } from "@/lib/tournament-options";
+import { readUpload, saveUpload, type CheckedFile } from "@/lib/uploads";
 
 export type AuctionResult = { error: string } | void;
 export type AuctionFormState = { error?: string; saved?: boolean } | undefined;
@@ -105,6 +105,7 @@ export async function saveAuctionSettings(tournamentId: string, _prev: AuctionFo
 }
 
 // Add a team (teamId = null) or change one. Its captain and icon player can be put in at the same time.
+// The icon player can be someone who never registered: their name, photo and player type are enough.
 export async function saveAuctionTeam(tournamentId: string, teamId: string | null, _prev: AuctionFormState, fd: FormData): Promise<AuctionFormState> {
   const name = String(fd.get("name") ?? "").trim().replace(/\s+/g, " ").slice(0, AUCTION_LIMITS.teamName);
   const ownerName = String(fd.get("ownerName") ?? "").trim().slice(0, AUCTION_LIMITS.ownerName);
@@ -119,8 +120,21 @@ export async function saveAuctionTeam(tournamentId: string, teamId: string | nul
   const removeLogo = fd.get("removeLogo") === "on";
   const chosen = (["captain", "icon"] as const).flatMap((as) => {
     const playerId = String(fd.get(`${as}Id`) ?? "");
-    return playerId ? [{ playerId, as, price: int(fd.get(`${as}Price`) || "0") }] : [];
+    return playerId && playerId !== NEW_PLAYER ? [{ playerId, as, price: int(fd.get(`${as}Price`) || "0") }] : [];
   });
+  let newIcon: NewPlayer | null = null;
+  if (fd.get("iconId") === NEW_PLAYER) {
+    const playerName = String(fd.get("iconName") ?? "").trim().replace(/\s+/g, " ").slice(0, LIMITS.playerName);
+    const role = String(fd.get("iconRole") ?? "");
+    const price = int(fd.get("iconPrice") || "0");
+    if (playerName.length < 2) return { error: "Enter the icon player's name." };
+    if (!(PLAYER_ROLES as readonly string[]).includes(role)) return { error: "Choose the icon player's player type." };
+    if (!(price >= 0 && price <= AUCTION_LIMITS.maxPoints)) return { error: "Enter the icon player's price in points, or 0." };
+    const photo = await readUpload(fd.get("iconPhoto"), "Icon player's photo", IMAGE_TYPES);
+    if (photo.kind === "error") return { error: photo.error };
+    if (photo.kind === "empty") return { error: "Choose a photo of the icon player." };
+    newIcon = { name: playerName, role, price, photo };
+  }
 
   const r = await inAuction(tournamentId, async (db, s, actor) => {
     const clash = s.teams.find((t) => t.id !== teamId && t.name.toLowerCase() === name.toLowerCase());
@@ -136,6 +150,12 @@ export async function saveAuctionTeam(tournamentId: string, teamId: string | nul
       totals.squad += 1;
       // Counted as theirs from here on, so the second player is checked against the category limit too.
       Object.assign(s.players.find((p) => p.id === c.playerId)!, { status: "sold", teamId: totals.id });
+    }
+    if (newIcon) {
+      const same = s.players.find((p) => p.teamId === totals.id && p.name.toLowerCase() === newIcon.name.toLowerCase());
+      if (same) return `${name} already has a player called ${same.name}.`;
+      const no = cantBuy(s, totals, null, newIcon.price);
+      if (no) return no.replace("this player", newIcon.name);
     }
     let savedId = teamId;
     const logoId = logo.kind === "file" ? await saveUpload(db, "team_logo", logo) : null;
@@ -155,9 +175,27 @@ export async function saveAuctionTeam(tournamentId: string, teamId: string | nul
       );
       savedId = added.rows[0].id;
     }
-    for (const c of chosen) await retain(db, s, actor, { id: savedId!, name }, c.playerId, c.as, c.price);
+    const team = { id: savedId!, name };
+    for (const c of chosen) await retain(db, s, actor, team, s.players.find((p) => p.id === c.playerId)!, c.as, c.price);
+    if (newIcon) await retain(db, s, actor, team, { id: await addUnregistered(db, s, actor, newIcon), name: newIcon.name }, "icon", newIcon.price);
   });
   return r ? { error: r.error } : { saved: true };
+}
+
+type NewPlayer = { name: string; role: string; price: number; photo: CheckedFile };
+
+// Someone who never registered gets a confirmed entry of their own, with the next registration number, so squads,
+// the big screen and downloads treat them like everyone else. The tournament is locked, so numbers can't clash.
+async function addUnregistered(db: PoolClient, s: AuctionState, actor: string, p: NewPlayer) {
+  const photoId = await saveUpload(db, "player_photo", p.photo);
+  const { rows } = await db.query<{ id: string }>(
+    `INSERT INTO tournament_registrations (tournament_id, player_name, phone, email, photo_id, player_role, status, status_note, updated_by, reg_no)
+     VALUES ($1, $2, '', '', $3, $4, 'confirmed', 'Added at the auction without registering', $5,
+             (SELECT coalesce(max(reg_no), 0) + 1 FROM tournament_registrations WHERE tournament_id = $1))
+     RETURNING id`,
+    [s.tournamentId, p.name, photoId, p.role, actor],
+  );
+  return rows[0].id;
 }
 
 // Only teams that haven't bought or bid on anyone can be removed.
@@ -374,7 +412,7 @@ type Buyer = Pick<AuctionTeam, "id" | "name" | "purse" | "spent" | "squad">;
 
 // Why a team can't take a player at this price, or null when it can. `already` is what it paid for the
 // player if they're in its squad now, so they aren't counted twice.
-function cantBuy(s: AuctionState, team: Buyer, playerId: string, price: number, already: number | null = null): string | null {
+function cantBuy(s: AuctionState, team: Buyer, playerId: string | null, price: number, already: number | null = null): string | null {
   const spent = team.spent - (already ?? 0);
   const squad = team.squad - (already === null ? 0 : 1);
   if (squad >= s.settings.maxSquad) return `${team.name} already has ${s.settings.maxSquad} players, the most allowed.`;
@@ -437,7 +475,7 @@ export async function retainPlayer(tournamentId: string, playerId: string, to: {
     if (!team) return "Choose a team.";
     const no = cantRetain(s, team, playerId, to.as, to.price);
     if (no) return no;
-    await retain(db, s, actor, team, playerId, to.as, to.price);
+    await retain(db, s, actor, team, s.players.find((p) => p.id === playerId)!, to.as, to.price);
   });
 }
 
@@ -453,14 +491,14 @@ function cantRetain(s: AuctionState, team: Buyer, playerId: string, as: Retained
 }
 
 // clock_timestamp, not now: a captain and icon player added together keep their order.
-async function retain(db: PoolClient, s: AuctionState, actor: string, team: { id: string; name: string }, playerId: string, as: RetainedAs, price: number) {
+async function retain(db: PoolClient, s: AuctionState, actor: string, team: { id: string; name: string }, player: { id: string; name: string }, as: RetainedAs, price: number) {
   await db.query(
     `UPDATE tournament_registrations SET auction_status = 'sold', auction_team_id = $2, sold_price = $3, auction_retained_as = $4, sold_at = clock_timestamp() WHERE id = $1`,
-    [playerId, team.id, price, as],
+    [player.id, team.id, price, as],
   );
   await writeAudit(db, {
     customerId: null, entity: "tournament", entityId: s.tournamentId, action: "updated",
-    summary: `Auction (${s.tournamentName}): ${s.players.find((p) => p.id === playerId)?.name} added to ${team.name} as ${RETAINED_LABELS[as].toLowerCase()} for ${points(price)}`, actor,
+    summary: `Auction (${s.tournamentName}): ${player.name} added to ${team.name} as ${RETAINED_LABELS[as].toLowerCase()} for ${points(price)}`, actor,
   });
 }
 

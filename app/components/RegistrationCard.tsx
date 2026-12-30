@@ -36,16 +36,21 @@ export default function RegistrationCard({ r, t, n, inTeam = false, children }: 
             </p>
           )}
           <p className="flex flex-wrap gap-x-3 gap-y-1">
-            <a href={telHref(r.phone)} className="font-semibold text-accent-ink hover:underline">{r.phone}</a>
-            <a href={`https://wa.me/91${r.phone}`} target="_blank" rel="noopener noreferrer" className="text-accent-ink hover:underline">WhatsApp</a>
+            {r.phone ? (
+              <>
+                <a href={telHref(r.phone)} className="font-semibold text-accent-ink hover:underline">{r.phone}</a>
+                <a href={`https://wa.me/91${r.phone}`} target="_blank" rel="noopener noreferrer" className="text-accent-ink hover:underline">WhatsApp</a>
+              </>
+            ) : (
+              <span className="text-foreground/60">No mobile number</span>
+            )}
             {r.email && <a href={`mailto:${r.email}`} className="break-all text-accent-ink hover:underline">{r.email}</a>}
           </p>
           {r.playerRole && (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="rounded bg-gold-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-gold-dark">{r.playerRole}</span>
-              <span>{r.battingStyle}</span>
-              <span className="text-foreground/40">·</span>
-              <span>{r.bowlingStyle}</span>
+              {r.battingStyle && <span>{r.battingStyle}</span>}
+              {r.bowlingStyle && <><span className="text-foreground/40">·</span><span>{r.bowlingStyle}</span></>}
               {r.age !== null && <><span className="text-foreground/40">·</span><span>Age {r.age}</span></>}
               {r.city && <><span className="text-foreground/40">·</span><span>{r.city}</span></>}
             </p>
@@ -78,9 +83,13 @@ export default function RegistrationCard({ r, t, n, inTeam = false, children }: 
                 <span className="text-foreground/40"> · </span>
               </>
             )}
-            <a href={r.aadhaarUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink hover:underline">
-              View Aadhaar{r.aadhaarIsPdf ? " (PDF)" : ""}
-            </a>
+            {r.aadhaarUrl ? (
+              <a href={r.aadhaarUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-ink hover:underline">
+                View Aadhaar{r.aadhaarIsPdf ? " (PDF)" : ""}
+              </a>
+            ) : (
+              <span className="text-foreground/60">No Aadhaar card</span>
+            )}
             {r.companyIdCardUrl && (
               <>
                 <span className="text-foreground/40"> · </span>

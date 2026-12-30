@@ -66,7 +66,7 @@ export default function OwnerBid({ initial, bidKey, teamId }: { initial: Auction
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-widest text-gold-light">{p.regNo !== null && `#${p.regNo} · `}{p.role}</p>
               <h1 className="mt-1 break-words text-2xl font-black uppercase italic leading-tight">{p.name}</h1>
-              <p className="mt-1 text-sm text-white/70">{p.batting} · {p.bowling}</p>
+              <p className="mt-1 text-sm text-white/70">{[p.batting, p.bowling].filter(Boolean).join(" · ")}</p>
               {p.city && <p className="text-sm text-white/70">{p.city}</p>}
             </div>
           </div>
