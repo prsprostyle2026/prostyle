@@ -8,6 +8,7 @@ import { MAX_STEPS, RETAINED_LABELS } from "@/lib/auction-rules";
 import { deleteAuctionTeam, saveAuctionSettings, saveAuctionTeam } from "../actions";
 import { safely } from "./safely";
 import TeamLogo from "./TeamLogo";
+import UnregisteredPlayers from "./UnregisteredPlayers";
 
 const inputCls =
   "w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm shadow-sm outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30";
@@ -109,6 +110,7 @@ export default function AuctionSetup({ tournamentId, settings, teams, players, c
             <TeamForm tournamentId={tournamentId} purse={settings.purse} players={players} currentId={currentId} />
           </div>
         )}
+        <UnregisteredPlayers tournamentId={tournamentId} teams={teams} players={players} />
       </div>
     </div>
   );

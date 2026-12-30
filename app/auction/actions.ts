@@ -198,6 +198,59 @@ async function addUnregistered(db: PoolClient, s: AuctionState, actor: string, p
   return rows[0].id;
 }
 
+// Correct the name, player type or photo of someone added without registering.
+export async function updateUnregistered(tournamentId: string, playerId: string, _prev: AuctionFormState, fd: FormData): Promise<AuctionFormState> {
+  const name = String(fd.get("playerName") ?? "").trim().replace(/\s+/g, " ").slice(0, LIMITS.playerName);
+  const role = String(fd.get("playerRole") ?? "");
+  if (name.length < 2) return { error: "Enter the player's name." };
+  if (!(PLAYER_ROLES as readonly string[]).includes(role)) return { error: "Choose the player type." };
+  const photo = await readUpload(fd.get("photo"), "Player photo", IMAGE_TYPES);
+  if (photo.kind === "error") return { error: photo.error };
+
+  const r = await inAuction(tournamentId, async (db, s, actor) => {
+    const player = s.players.find((p) => p.id === playerId && p.unregistered);
+    if (!player) return NOT_UNREGISTERED;
+    const same = player.teamId && s.players.find((p) => p.id !== playerId && p.teamId === player.teamId && p.name.toLowerCase() === name.toLowerCase());
+    if (same) return `This team already has a player called ${same.name}.`;
+    const old = await db.query<{ photo_id: string }>("SELECT photo_id FROM tournament_registrations WHERE id = $1 FOR UPDATE", [playerId]);
+    const photoId = photo.kind === "file" ? await saveUpload(db, "player_photo", photo) : null;
+    if (!photoId && name === player.name && role === player.role) return;
+    await db.query(
+      "UPDATE tournament_registrations SET player_name = $2, player_role = $3, photo_id = coalesce($4, photo_id), updated_by = $5, updated_at = now() WHERE id = $1",
+      [playerId, name, role, photoId, actor],
+    );
+    if (photoId) await db.query("DELETE FROM uploads WHERE id = $1", [old.rows[0].photo_id]);
+    const changes = [name !== player.name && `name now ${name}`, role !== player.role && `player type now ${role}`, photoId && "new photo"].filter(Boolean).join(", ");
+    await writeAudit(db, {
+      customerId: null, entity: "tournament", entityId: tournamentId, action: "updated",
+      summary: `Auction (${s.tournamentName}): ${player.name} (not registered) changed: ${changes}`, actor,
+    });
+  });
+  return r ? { error: r.error } : { saved: true };
+}
+
+const NOT_UNREGISTERED = "This player is no longer here, or has registered. Reload the page.";
+
+// Deletes someone added without registering, with their photo. If they're in a team, it gets their price back.
+// Players who registered themselves can't be deleted here: they're rejected on the tournament page.
+export async function deleteUnregistered(tournamentId: string, playerId: string): Promise<AuctionResult> {
+  return inAuction(tournamentId, async (db, s, actor) => {
+    const player = s.players.find((p) => p.id === playerId && p.unregistered);
+    if (!player) return NOT_UNREGISTERED;
+    if (s.currentId === playerId) return `${player.name} is on the block. Finish the bidding first.`;
+    const gone = await db.query<{ photo_id: string; payment_proof_id: string | null }>(
+      "DELETE FROM tournament_registrations WHERE id = $1 AND aadhaar_id IS NULL RETURNING photo_id, payment_proof_id",
+      [playerId],
+    );
+    await db.query("DELETE FROM uploads WHERE id = ANY($1)", [gone.rows.flatMap((x) => [x.photo_id, x.payment_proof_id]).filter(Boolean)]);
+    const team = s.teams.find((t) => t.id === player.teamId);
+    await writeAudit(db, {
+      customerId: null, entity: "tournament", entityId: tournamentId, action: "updated",
+      summary: `Auction (${s.tournamentName}): ${player.name} (not registered) deleted${team ? ` from ${team.name}, ${points(player.price ?? 0)} returned` : ""}`, actor,
+    });
+  });
+}
+
 // Only teams that haven't bought or bid on anyone can be removed.
 export async function deleteAuctionTeam(tournamentId: string, teamId: string): Promise<AuctionResult> {
   return inAuction(tournamentId, async (db, s) => {

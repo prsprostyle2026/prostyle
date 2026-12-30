@@ -77,6 +77,7 @@ export type AuctionPlayer = {
   ownBase: number | null; // base price set for this player alone
   basePrice: number; // what bidding starts at: their own, else their category's, else the auction's
   retainedAs: RetainedAs | null; // went into a team without bidding
+  unregistered: boolean; // added by name and photo on the auction page: no Aadhaar card
 };
 
 export type AuctionBid = { teamId: string; amount: number };
@@ -173,7 +174,8 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
       `SELECT r.id, r.reg_no AS "regNo", r.player_name AS name, r.photo_id AS "photoId", r.player_role AS role, r.batting_style AS batting,
               r.bowling_style AS bowling, r.city, r.previous_team AS "previousTeam", r.achievements,
               r.auction_status AS status, r.auction_team_id AS "teamId", r.sold_price AS price, r.sold_at::text AS "soldAt",
-              r.auction_category_id AS "categoryId", r.auction_base_price AS "ownBase", r.auction_retained_as AS "retainedAs"
+              r.auction_category_id AS "categoryId", r.auction_base_price AS "ownBase", r.auction_retained_as AS "retainedAs",
+              r.aadhaar_id IS NULL AS unregistered
        FROM tournament_registrations r
        WHERE r.tournament_id = $1 AND r.team_id IS NULL
          AND (r.status = 'confirmed' OR r.auction_status = 'sold' OR r.id = $2)
