@@ -26,21 +26,22 @@ export default function RecentDesigns({ items, row = false }: { items: Item[]; r
   return (
     <>
       {/* In the row, the last photo on screen is cut off so it's clear there is more to scroll to. */}
-      <ul className={row ? "mt-8 flex snap-x gap-4 overflow-x-auto pb-4 [scrollbar-width:thin]" : "mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"}>
+      <ul className={row ? "mt-8 flex snap-x gap-4 overflow-x-auto pb-4 [scrollbar-width:thin]" : "mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"}>
         {items.map((d, i) => (
-          <li key={d.id} className={row ? "w-[60vw] shrink-0 snap-start sm:w-64" : ""}>
+          <li key={d.id} className={row ? "w-[78vw] shrink-0 snap-start sm:w-[22rem]" : ""}>
             <button
               type="button"
               onClick={() => setOpen(i)}
               className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-foreground/10 bg-background text-left shadow-sm transition hover:shadow-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
             >
-              <span className="relative block aspect-square w-full overflow-hidden bg-neutral-100">
+              {/* Designs are usually front and back side by side (3:2). Any other shape is shown whole too, never cropped. */}
+              <span className="relative block aspect-[3/2] w-full overflow-hidden bg-white">
                 <Image
                   src={d.src}
                   alt={d.title || `Design delivered ${d.when}`}
                   fill
-                  sizes="(min-width: 1024px) 300px, 60vw"
-                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  sizes="(min-width: 1024px) 420px, (min-width: 640px) 50vw, 100vw"
+                  className="object-contain transition-transform duration-300 group-hover:scale-[1.03]"
                 />
               </span>
               <span className="block w-full px-3 py-2.5">
