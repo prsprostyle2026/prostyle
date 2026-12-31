@@ -44,8 +44,9 @@ async function locked(
   if (error) return { error };
 }
 
-// Restarts the bid clock. Used in every change that gives teams fresh time to bid.
-const restartClock = (db: PoolClient, id: string) => db.query("UPDATE tournaments SET auction_timer_from = clock_timestamp() WHERE id = $1", [id]);
+// Restarts the bid clock. Used in every change that gives teams fresh time to bid, so the live screens
+// also go back from a team's details to the bidding.
+const restartClock = (db: PoolClient, id: string) => db.query("UPDATE tournaments SET auction_timer_from = clock_timestamp(), auction_show_team_id = NULL WHERE id = $1", [id]);
 const newBidKey = () => randomBytes(16).toString("base64url");
 
 const int = (v: FormDataEntryValue | null) => {
@@ -367,7 +368,7 @@ export async function sellPlayer(tournamentId: string, playerId: string, seenBid
       `UPDATE tournament_registrations SET auction_status = 'sold', auction_team_id = $2, auction_retained_as = NULL, sold_price = $3, sold_at = now() WHERE id = $1`,
       [s.currentId, team.id, s.bid.amount],
     );
-    await db.query("UPDATE tournaments SET auction_player_id = NULL, auction_last_result_id = $2 WHERE id = $1", [tournamentId, s.currentId]);
+    await db.query("UPDATE tournaments SET auction_player_id = NULL, auction_show_team_id = NULL, auction_last_result_id = $2 WHERE id = $1", [tournamentId, s.currentId]);
     await writeAudit(db, {
       customerId: null, entity: "tournament", entityId: tournamentId, action: "updated",
       summary: `Auction (${s.tournamentName}): ${player.name} sold to ${team.name} for ${points(s.bid.amount)}`, actor,
@@ -385,7 +386,7 @@ export async function unsoldPlayer(tournamentId: string, playerId: string, seenB
       [s.currentId],
     );
     await db.query("DELETE FROM auction_bids WHERE registration_id = $1", [s.currentId]);
-    await db.query("UPDATE tournaments SET auction_player_id = NULL, auction_last_result_id = $2 WHERE id = $1", [tournamentId, s.currentId]);
+    await db.query("UPDATE tournaments SET auction_player_id = NULL, auction_show_team_id = NULL, auction_last_result_id = $2 WHERE id = $1", [tournamentId, s.currentId]);
   });
 }
 
@@ -395,7 +396,7 @@ export async function withdrawPlayer(tournamentId: string, playerId: string, see
     if (!s.currentId) return "There's no player on the block.";
     if (stale(s, playerId, seenBid)) return NEW_BID;
     await db.query("DELETE FROM auction_bids WHERE registration_id = $1", [s.currentId]);
-    await db.query("UPDATE tournaments SET auction_player_id = NULL WHERE id = $1", [tournamentId]);
+    await db.query("UPDATE tournaments SET auction_player_id = NULL, auction_show_team_id = NULL WHERE id = $1", [tournamentId]);
   });
 }
 
@@ -431,7 +432,7 @@ export async function resetAuction(tournamentId: string, typed: string): Promise
        WHERE tournament_id = $1 AND auction_retained_as IS NULL AND auction_status <> 'available'`,
       [tournamentId],
     );
-    await db.query("UPDATE tournaments SET auction_player_id = NULL, auction_last_result_id = NULL, auction_timer_from = NULL, auction_screen = 'live' WHERE id = $1", [tournamentId]);
+    await db.query("UPDATE tournaments SET auction_player_id = NULL, auction_last_result_id = NULL, auction_timer_from = NULL, auction_show_team_id = NULL, auction_screen = 'live' WHERE id = $1", [tournamentId]);
     await writeAudit(db, {
       customerId: null, entity: "tournament", entityId: tournamentId, action: "updated",
       summary: `Auction (${s.tournamentName}): started over, ${sold} sales cleared`, actor,
@@ -604,9 +605,18 @@ export async function setScreen(tournamentId: string, screen: Screen, breakText?
   return inAuction(tournamentId, async (db, s) => {
     if (!SCREENS.includes(screen)) return "Choose what the big screen should show.";
     if (s.currentId && screen !== "live") return "Finish with the player on the block first.";
-    await db.query("UPDATE tournaments SET auction_screen = $2, auction_break_text = coalesce($3, auction_break_text) WHERE id = $1", [
+    await db.query("UPDATE tournaments SET auction_screen = $2, auction_show_team_id = NULL, auction_break_text = coalesce($3, auction_break_text) WHERE id = $1", [
       tournamentId, screen, breakText === undefined ? null : String(breakText).trim().slice(0, BREAK_TEXT_MAX),
     ]);
+  });
+}
+
+// Shows one team's purse and players on the big screen, live page and stream overlay (null = stop showing it).
+// It also ends by itself when a bid comes in, a player comes up or goes, or another screen is chosen.
+export async function showTeam(tournamentId: string, teamId: string | null): Promise<AuctionResult> {
+  return inAuction(tournamentId, async (db, s) => {
+    if (teamId !== null && !s.teams.some((t) => t.id === teamId)) return "This team no longer exists.";
+    await db.query("UPDATE tournaments SET auction_show_team_id = $2 WHERE id = $1", [tournamentId, teamId]);
   });
 }
 

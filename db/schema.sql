@@ -516,6 +516,8 @@ ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_confirm     boolean NOT
 ALTER TABLE auction_teams ADD COLUMN IF NOT EXISTS purse int CHECK (purse > 0);
 -- Most players one team can have from a category.
 ALTER TABLE auction_categories ADD COLUMN IF NOT EXISTS max_per_team int CHECK (max_per_team BETWEEN 1 AND 40);
+-- The team the auctioneer is showing on the live screens, until the auction moves on.
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS auction_show_team_id uuid REFERENCES auction_teams(id) ON DELETE SET NULL;
 
 -- Designer logins: staff create them at /manage/designs. They only see /my-designs, where they add photos
 -- that wait for staff to approve before anyone else sees them. Photos staff add are approved straight away.

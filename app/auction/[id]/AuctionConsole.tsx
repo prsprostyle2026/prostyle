@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import type { AuctionPlayer, AuctionState, AuctionTeam } from "@/lib/auction";
 import { PLAYER_ROLE_PLURALS, PLAYER_ROLES, points, regNoQuery } from "@/lib/tournament-options";
 import { RETAINED_LABELS, SCREENS, SCREEN_LABELS, BREAK_TEXT_MAX, cantBid, squadOf, stepAt, type Screen } from "@/lib/auction-rules";
-import { editResult, placeBid, putOnBlock, reopenBidding, sellPlayer, setClock, setScreen, undoBid, undoResult, unsoldPlayer, withdrawPlayer, type AuctionResult } from "../actions";
+import { editResult, placeBid, putOnBlock, reopenBidding, sellPlayer, setClock, setScreen, showTeam, undoBid, undoResult, unsoldPlayer, withdrawPlayer, type AuctionResult } from "../actions";
 import BidClock from "./BidClock";
 import RoleBalance from "./RoleBalance";
 import TeamLogo from "./TeamLogo";
@@ -59,7 +59,7 @@ export default function AuctionConsole({ s: initial }: { s: AuctionState }) {
             <ScreenChoice s={s} pending={pending} run={run} />
           </div>
         )}
-        <Purses s={s} onOpen={setViewing} />
+        <Purses s={s} pending={pending} run={run} />
       </div>
 
       <Squads s={s} pending={pending} run={run} onOpen={setViewing} />
@@ -280,16 +280,26 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-// Every team's purse at a glance. A team opens full screen, with its players.
-function Purses({ s, onOpen }: { s: AuctionState; onOpen: (teamId: string) => void }) {
+// Every team's purse at a glance. Clicking a team puts its purse and players on the live screens, and again takes it off.
+function Purses({ s, pending, run }: { s: AuctionState; pending: boolean; run: Run }) {
   const sorted = [...s.teams].sort((a, b) => b.purseLeft - a.purseLeft);
   return (
     <aside aria-label="Team purses" className="h-fit rounded-2xl border border-foreground/10 p-4 shadow-sm">
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-foreground/60">Purse left</p>
+      <p className="mt-1 text-xs text-foreground/55">Click a team to show it on the live screens. Click again to take it off.</p>
       <ul className="mt-2 space-y-1">
-        {sorted.map((t) => (
+        {sorted.map((t) => {
+          const showing = s.showTeamId === t.id;
+          return (
           <li key={t.id}>
-            <button type="button" onClick={() => onOpen(t.id)} title={`See ${t.name}'s players`} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5">
+            <button
+              type="button"
+              disabled={pending}
+              aria-pressed={showing}
+              onClick={() => run(() => showTeam(s.tournamentId, showing ? null : t.id))}
+              title={showing ? `Take ${t.name} off the live screens` : `Show ${t.name} on the live screens`}
+              className={`-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left ${showing ? "bg-accent/10 ring-2 ring-accent" : "hover:bg-foreground/5"}`}
+            >
             <TeamLogo name={t.name} url={t.logoUrl} size={32} />
             <span className="block min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2 text-sm">
@@ -303,10 +313,12 @@ function Purses({ s, onOpen }: { s: AuctionState; onOpen: (teamId: string) => vo
                 {t.squad}/{s.settings.maxSquad} players{t.squad < s.settings.minSquad ? ` · needs ${s.settings.minSquad - t.squad} more` : ""}
               </span>
               <RoleBalance s={s} teamId={t.id} className="text-[11px] text-foreground/55" />
+              {showing && <span className="mt-0.5 block text-xs font-bold text-accent-ink">On the live screens now</span>}
             </span>
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </aside>
   );

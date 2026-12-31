@@ -94,6 +94,7 @@ export type AuctionState = {
   bids: AuctionBid[]; // latest bids for that player, newest first
   categories: AuctionCategory[];
   screen: Screen;
+  showTeamId: string | null; // team the auctioneer is showing on the live screens, over anything else
   breakText: string;
   sponsorUrl: string | null;
   publicLive: boolean;
@@ -121,7 +122,7 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
     await db.query<{
       name: string; kind: string; purse: number; base: number; inc: number; min: number; max: number;
       player: string | null; last: string | null; updated: string | null; now: number; timer: number; timerFrom: number | null;
-      steps: BidStep[]; roleMin: Record<string, number>; screen: Screen; breakText: string; sponsor: string | null; live: boolean; playerList: boolean; ownerBids: boolean;
+      steps: BidStep[]; roleMin: Record<string, number>; screen: Screen; showTeam: string | null; breakText: string; sponsor: string | null; live: boolean; playerList: boolean; ownerBids: boolean;
       unsoldBase: number | null; reserve: boolean; stopLate: boolean; confirm: boolean;
     }>(
       `SELECT name, kind, auction_purse AS purse, auction_base_price AS base, auction_increment AS inc,
@@ -129,7 +130,7 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
               auction_last_result_id AS last, auction_updated_at::text AS updated,
               (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS now, auction_timer AS timer,
               (extract(epoch FROM auction_timer_from) * 1000)::float8 AS "timerFrom",
-              auction_steps AS steps, auction_role_min AS "roleMin", auction_screen AS screen, auction_break_text AS "breakText",
+              auction_steps AS steps, auction_role_min AS "roleMin", auction_screen AS screen, auction_show_team_id AS "showTeam", auction_break_text AS "breakText",
               auction_sponsor_id AS sponsor, auction_public AS live, auction_player_list AS "playerList", auction_owner_bids AS "ownerBids",
               auction_unsold_base AS "unsoldBase", auction_reserve AS reserve, auction_stop_late AS "stopLate", auction_confirm AS confirm
        FROM tournaments WHERE id = $1`,
@@ -216,6 +217,7 @@ export async function getAuctionState(tournamentId: string, db: Db = { query } a
     bids,
     categories,
     screen: t.screen,
+    showTeamId: t.showTeam,
     breakText: t.breakText,
     sponsorUrl: uploadUrl(t.sponsor),
     publicLive: t.live,

@@ -26,6 +26,15 @@ export default function Logo({
   );
 }
 
+// The side-by-side logo on a white plate, for the dark auction screens. Not a link: nobody should leave them by accident.
+export function LogoPlate({ className = "", imageClass = "h-8 w-auto" }: { className?: string; imageClass?: string }) {
+  return (
+    <span className={`inline-flex shrink-0 items-center bg-white ${className}`}>
+      <Image src="/logo-horizontal.png" alt="Prostyle Sports Wear" width={742} height={124} loading="eager" className={imageClass} />
+    </span>
+  );
+}
+
 // The original stacked logo (home page, sign-in). On dark backgrounds it sits on a light card.
 export function FullLogo({ className = "" }: { className?: string }) {
   return (

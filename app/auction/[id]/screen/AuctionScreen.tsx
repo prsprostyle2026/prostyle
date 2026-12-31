@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { AuctionPlayer, AuctionState, AuctionTeam } from "@/lib/auction";
+import { LogoPlate } from "@/app/components/Logo";
 import { points } from "@/lib/tournament-options";
 import { RETAINED_LABELS } from "@/lib/auction-rules";
 import BidClock from "../BidClock";
@@ -9,7 +10,7 @@ import TeamLogo from "../TeamLogo";
 import TeamView from "../TeamView";
 import { useAwake, useLive } from "../useLive";
 import Celebration, { hammer } from "./Celebration";
-import { BreakPanel, Sponsor, SquadsPanel, TopPanel } from "./ScreenPanels";
+import { BreakPanel, Sponsor, SquadsPanel, TeamPanel, TopPanel } from "./ScreenPanels";
 
 // What the room sees on a projector or TV: the player on the block and the bid, or the last
 // result, with every team's purse along the bottom. Updates itself. The public live page uses it too.
@@ -54,31 +55,41 @@ export default function AuctionScreen({ initial, stateUrl, pollMs = 1500 }: { in
   const left = s.players.filter((p) => p.status === "available").length;
   const recent = [...auctioned].sort((a, b) => (b.soldAt ?? "").localeCompare(a.soldAt ?? "")).slice(0, 5);
 
+  // The team the auctioneer has put on the live screens. It replaces a team opened on this screen.
+  const shown = team(s.showTeamId);
+  const [seenShown, setSeenShown] = useState(s.showTeamId);
+  if (s.showTeamId !== seenShown) {
+    setSeenShown(s.showTeamId);
+    if (s.showTeamId) setViewing(null);
+  }
+
   // The room mustn't miss the bidding: the team view gives way when the next player comes up.
   const viewedTeam = viewing && (s.currentId === null || s.currentId === viewing.playerId) ? viewing.teamId : null;
   if (viewing && !viewedTeam) setViewing(null); // closed for good, not just while bidding
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-neutral-950 text-white">
-      {party && idle && <Celebration key={resultKey} />}
+    <div className={`relative flex min-h-screen flex-col overflow-hidden bg-neutral-950 text-white ${shown ? "lg:h-screen" : ""}`}>
+      {party && idle && !shown && <Celebration key={resultKey} />}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(212,161,42,0.22),transparent_55%)]" />
 
       {viewedTeam && <TeamView s={s} teamId={viewedTeam} onClose={() => setViewing(null)} />}
 
-      <header className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-white/10 px-4 py-3 sm:px-8 sm:py-4">
-        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+      <header className="relative flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2 border-b sm:gap-x-4 border-white/10 px-3 py-3 sm:px-8 sm:py-4">
+        <LogoPlate className="rounded-lg px-2 py-1.5 sm:px-3 sm:py-2" imageClass="h-5 w-auto sm:h-9" />
+        {/* On phones the name gets a row of its own, under the logo and the counts. */}
+        <div className="order-last flex min-w-0 basis-full items-center gap-3 sm:order-none sm:flex-1 sm:basis-0 sm:gap-4">
           <span className="flex items-center gap-2 shrink-0 rounded-full bg-red-600 px-3 py-1 text-xs font-black uppercase tracking-[0.2em]">
             <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> Live auction
           </span>
           <p className="truncate pr-1.5 text-lg font-black uppercase italic tracking-tight text-gold-light sm:text-2xl">{s.tournamentName}</p>
         </div>
-        <div className="flex shrink-0 items-center gap-4 text-sm text-white/70 sm:gap-6">
-          <span><span className="text-lg font-black text-white tabular-nums">{sold.length}</span> sold</span>
-          <span><span className="text-lg font-black text-white tabular-nums">{left}</span> to go</span>
+        <div className="flex shrink-0 items-center gap-1.5 text-xs sm:text-sm text-white/70 sm:gap-6">
+          <span><span className="text-base font-black text-white tabular-nums sm:text-lg">{sold.length}</span> sold</span>
+          <span><span className="text-base font-black text-white tabular-nums sm:text-lg">{left}</span> to go</span>
           {status !== "ok" && (
             <span className="rounded bg-red-600 px-2 py-0.5 font-bold text-white">{status === "closed" ? "Live page ended" : "Reconnecting…"}</span>
           )}
-          <button type="button" onClick={toggleSound} aria-pressed={sound} className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold hover:bg-white/10">
+          <button type="button" onClick={toggleSound} aria-pressed={sound} className="rounded-lg border border-white/20 px-2 py-1.5 sm:px-3 text-xs font-semibold hover:bg-white/10">
             {sound ? "Sound on" : "Sound off"}
           </button>
           <button
@@ -91,8 +102,10 @@ export default function AuctionScreen({ initial, stateUrl, pollMs = 1500 }: { in
         </div>
       </header>
 
-      <main className="relative flex flex-1 items-center justify-center px-4 py-6 sm:px-8 sm:py-8">
-        {current ? (
+      <main className="relative flex min-h-0 flex-1 items-center justify-center px-4 py-6 sm:px-8 sm:py-8">
+        {shown ? (
+          <TeamPanel key={shown.id} s={s} t={shown} />
+        ) : current ? (
           <OnTheBlock p={current} s={s} leader={leader} offset={offset} />
         ) : s.screen === "break" ? (
           <BreakPanel s={s} />
@@ -112,7 +125,7 @@ export default function AuctionScreen({ initial, stateUrl, pollMs = 1500 }: { in
         )}
       </main>
 
-      {idle && s.screen === "live" && recent.length > 0 && (
+      {idle && !shown && s.screen === "live" && recent.length > 0 && (
         <div className="relative mx-4 sm:mx-8 mb-4 flex items-center gap-4 overflow-hidden rounded-xl bg-white/5 px-4 py-2 text-sm ring-1 ring-white/10">
           <span className="shrink-0 text-xs font-black uppercase tracking-[0.2em] text-gold-light">Recent</span>
           <div className="flex min-w-0 gap-6 overflow-hidden whitespace-nowrap">
@@ -130,8 +143,9 @@ export default function AuctionScreen({ initial, stateUrl, pollMs = 1500 }: { in
         </div>
       )}
 
+      {/* A team being shown needs the height, so the purses make room on big screens. */}
       <footer
-        className="relative grid grid-cols-2 gap-2 border-t border-white/10 bg-black/40 p-3 md:grid-cols-4 md:p-4 xl:[grid-template-columns:var(--cols)]"
+        className={`relative grid grid-cols-2 gap-2 border-t border-white/10 bg-black/40 p-3 md:grid-cols-4 md:p-4 xl:[grid-template-columns:var(--cols)] ${shown ? "lg:hidden" : ""}`}
         style={{ "--cols": `repeat(${Math.min(Math.max(s.teams.length, 1), 8)}, minmax(0, 1fr))` } as React.CSSProperties}
       >
         {s.teams.map((t) => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import TeamLogo from "@/app/auction/[id]/TeamLogo";
+import { LogoPlate } from "@/app/components/Logo";
 import { useLive, useSecondsLeft } from "@/app/auction/[id]/useLive";
 import type { AuctionPlayer, AuctionState, AuctionTeam } from "@/lib/auction";
 import { squadOf, topBuys } from "@/lib/auction-rules";
@@ -22,15 +23,17 @@ export default function Overlay({ initial, stateUrl }: { initial: AuctionState; 
   const current = s.players.find((p) => p.id === s.currentId);
   const last = s.players.find((p) => p.id === s.lastResultId);
   const teamOf = (id: string | null | undefined) => s.teams.find((t) => t.id === id);
+  const shown = teamOf(s.showTeamId); // the auctioneer clicked this team
   const sold = s.players.filter((p) => p.status === "sold").length;
   const left = s.players.filter((p) => p.status === "available").length;
 
   return (
     <div className="pointer-events-none fixed inset-0 text-white">
       <div className="absolute inset-x-12 top-10 flex items-start justify-between gap-8">
-        <div className={`flex min-w-0 items-center gap-4 rounded-2xl px-5 py-3 ${panel}`}>
+        <div className={`flex min-w-0 items-center gap-4 overflow-hidden rounded-2xl pr-5 ${panel}`}>
+          <LogoPlate className="self-stretch px-5 py-3" imageClass="h-11 w-auto" />
           <span className="shrink-0 rounded-lg bg-red-600 px-3 py-1 text-xl font-black uppercase tracking-wider">Auction</span>
-          <span className="max-w-[56rem] truncate pr-1 text-2xl font-black uppercase italic text-gold-light">{s.tournamentName}</span>
+          <span className="max-w-[48rem] truncate pr-1 text-2xl font-black uppercase italic text-gold-light">{s.tournamentName}</span>
         </div>
         <div className={`shrink-0 rounded-2xl px-5 py-3 text-2xl font-bold tabular-nums ${panel}`}>
           {sold} <span className="text-white/60">sold</span> · {left} <span className="text-white/60">to go</span>
@@ -38,7 +41,9 @@ export default function Overlay({ initial, stateUrl }: { initial: AuctionState; 
       </div>
 
       <div className="absolute inset-x-0 bottom-10 mx-auto w-[114rem] max-w-[calc(100vw-2rem)] space-y-3">
-        {current ? (
+        {shown ? (
+          <Squad key={shown.id} s={s} team={shown} />
+        ) : current ? (
           <Bidding key={current.id} s={s} p={current} leader={teamOf(s.bid?.teamId)} offset={offset} />
         ) : s.screen === "break" ? (
           <Message title={s.breakText || "Back soon"} label="Auction paused" sponsor={s.sponsorUrl} />
@@ -51,7 +56,7 @@ export default function Overlay({ initial, stateUrl }: { initial: AuctionState; 
         ) : (
           <Message title="Starting soon" label="Player auction" sponsor={s.sponsorUrl} />
         )}
-        <Purses s={s} leaderId={current ? s.bid?.teamId : undefined} turn={turn} />
+        <Purses s={s} leaderId={shown?.id ?? (current ? s.bid?.teamId : undefined)} turn={turn} />
       </div>
     </div>
   );
@@ -200,22 +205,31 @@ function TopBuys({ s }: { s: AuctionState }) {
 // One team at a time. A full squad of 40 still fits: five columns, up to eight rows.
 function Squad({ s, team }: { s: AuctionState; team: AuctionTeam }) {
   const squad = squadOf(s, team.id);
+  const prices = squad.length <= 20; // four rows have room for a second line
   return (
     <div className={`overlay-in flex min-h-60 items-stretch overflow-hidden rounded-3xl border-b-8 border-gold ${panel}`}>
       <div className="flex w-80 shrink-0 flex-col items-center justify-center gap-2 bg-white/[0.07] px-4 text-center">
         <TeamLogo name={team.name} url={team.logoUrl} size={104} rem />
         <p className="line-clamp-2 w-full break-words text-2xl font-black leading-tight">{team.name}</p>
-        <p className="text-lg text-white/70">{team.squad}/{s.settings.maxSquad} players</p>
+        <p className="text-lg leading-tight text-white/70">
+          <span className="block whitespace-nowrap text-2xl font-black tabular-nums text-gold-light">{points(team.purseLeft)} left</span>
+          {team.squad}/{s.settings.maxSquad} players
+        </p>
       </div>
       <ol className="grid min-w-0 flex-1 grid-cols-5 content-center gap-x-6 gap-y-1.5 px-8 py-5 text-xl font-semibold">
-        {squad.map((p) => <li key={p.id} className="truncate">{p.name}</li>)}
+        {squad.map((p) => (
+          <li key={p.id} className="min-w-0 leading-tight">
+            <span className="block truncate">{p.name}</span>
+            {prices && <span className="block truncate text-lg font-black tabular-nums text-gold-light">{points(p.price ?? 0)}</span>}
+          </li>
+        ))}
         {squad.length === 0 && <li className="col-span-5 text-center text-white/60">No players yet</li>}
       </ol>
     </div>
   );
 }
 
-// At most six teams at a time, in even turns when there are more. The highest bidder's turn stays up while they lead.
+// At most six teams at a time, in even turns when there are more. The turn with the highest bidder, or the team being shown, stays up.
 function Purses({ s, leaderId, turn }: { s: AuctionState; leaderId?: string; turn: number }) {
   if (!s.teams.length) return null;
   const pages = Math.ceil(s.teams.length / TEAMS_SHOWN);
